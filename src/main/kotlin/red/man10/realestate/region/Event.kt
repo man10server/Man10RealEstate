@@ -16,6 +16,7 @@ import org.bukkit.event.block.Action
 import org.bukkit.event.block.BlockBreakEvent
 import org.bukkit.event.block.BlockPlaceEvent
 import org.bukkit.event.block.SignChangeEvent
+import org.bukkit.event.entity.EntityChangeBlockEvent
 import org.bukkit.event.entity.EntityDamageByEntityEvent
 import org.bukkit.event.hanging.HangingBreakByEntityEvent
 import org.bukkit.event.hanging.HangingPlaceEvent
@@ -445,6 +446,21 @@ object Event :Listener{
 
         if (!(getCurrentRegion(e.rightClicked.location)?.canEditBlock(p)?:p.isOp)){
             sendMessage(p,"§7このアーマースタンドを触ることはできません！")
+            e.isCancelled = true
+        }
+
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    fun onChangeBlock(e: EntityChangeBlockEvent){
+        if(disableWorld.contains(e.block.world.name))return
+
+        val p = e.entity
+
+        if (p !is Player)return
+
+        if (!(getCurrentRegion(e.entity.location)?.canEditBlock(p)?:p.isOp)){
+            sendMessage(p,"§7このブロックを触ることはできません！")
             e.isCancelled = true
         }
 
