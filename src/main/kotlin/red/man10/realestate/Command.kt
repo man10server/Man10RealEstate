@@ -679,7 +679,7 @@ object Command:CommandExecutor {
 
                         if (args[1] == "city"){
 
-                            if(City.cityMap.contains(args[2])){
+                            if(City.cityMap.containsKey(args[2])){
                                 sendMessage(sender,"§c§l${args[2]}は既に存在します")
                                 return@execute
                             }
