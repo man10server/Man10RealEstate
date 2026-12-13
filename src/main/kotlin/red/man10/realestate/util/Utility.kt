@@ -25,17 +25,14 @@ object Utility {
         if (Plugin.serverName !=server){
             return false
         }
-        if (loc.world.name != world){
-            return false
-        }
-
         if (abs((start.first+end.first)-2*loc.blockX) > abs(start.first-end.first) ||
             abs((start.third+end.third)-2*loc.blockZ) > abs(start.third-end.third) ||
             abs((start.second+end.second)-2*loc.blockY) > abs(start.second-end.second)){
             return false
         }
 
-        return true
+        //A saved location may point to a world that is missing or unloaded.
+        return loc.isWorldLoaded && loc.world.name == world
 
     }
 
