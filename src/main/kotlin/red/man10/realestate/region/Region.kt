@@ -383,13 +383,14 @@ class Region {
             return
         }
 
-        if (ownerUUID == player.uniqueId) {
-            Utility.sendMessage(player,"§e§l土地のステータスを${Status.display(newStatus)}に変更しました")
-            this.status=newStatus
+        if(newStatus==Status.LOCK){//OP以外がlockにできないように
+            Utility.sendMessage(player,"§c§lロック状態にすることはできません")
             return
         }
 
-        if(newStatus==Status.LOCK){//OP以外がlockにできないように
+        if (ownerUUID == player.uniqueId) {
+            Utility.sendMessage(player,"§e§l土地のステータスを${Status.display(newStatus)}に変更しました")
+            this.status=newStatus
             return
         }
 
