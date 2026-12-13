@@ -57,38 +57,40 @@ object Event :Listener{
     }
 
     private fun setFirstPosition(p:Player,loc: Location,wand:ItemStack){
-        savePosition(p,loc,wand,FIRST_POSITION)
-        sendMessage(p,"§e§lSet Start:§f§l${displayPosition(loc.blockX,loc.blockY,loc.blockZ)}")
+        setPosition(p,loc,wand,FIRST_POSITION,"Start")
     }
 
     private fun setSecondPosition(p:Player,loc: Location,wand:ItemStack){
-        savePosition(p,loc,wand,SECOND_POSITION)
-        sendMessage(p,"§e§lSet End:§f§l${displayPosition(loc.blockX,loc.blockY,loc.blockZ)}")
+        setPosition(p,loc,wand,SECOND_POSITION,"End")
     }
 
-    private fun savePosition(p:Player,loc: Location,wand:ItemStack,key: NamespacedKey){
+    private fun setPosition(p:Player,loc: Location,wand:ItemStack,key: NamespacedKey,label: String){
+
+        val position = "${loc.blockX};${loc.blockY};${loc.blockZ}"
 
         val meta = wand.itemMeta
         val data = meta.persistentDataContainer
+        data.set(key, PersistentDataType.STRING,position)
 
-        data.set(key, PersistentDataType.STRING,"${loc.blockX};${loc.blockY};${loc.blockZ}")
-
-        fun positionLore(label: String,positionKey: NamespacedKey) = data[positionKey, PersistentDataType.STRING]
-            ?.split(";")?.let { text("§a$label:§f${displayPosition(it[0],it[1],it[2])}") }
-
-        //The create command expects 5 lines once both positions are set.
-        meta.lore(listOfNotNull(
+        //始点と終点が揃うと5行になる。作成コマンドは、この行数で両方が設定済みかを判断している
+        val lore = mutableListOf(
             text("§aOwner:§f${p.name}"),
             text("§aServer:§f$serverName"),
-            text("§aWorld:§f${p.world.name}"),
-            positionLore("Start",FIRST_POSITION),
-            positionLore("End",SECOND_POSITION)
-        ))
+            text("§aWorld:§f${p.world.name}")
+        )
+        data[FIRST_POSITION, PersistentDataType.STRING]?.let { lore.add(text("§aStart:§f${displayPosition(it)}")) }
+        data[SECOND_POSITION, PersistentDataType.STRING]?.let { lore.add(text("§aEnd:§f${displayPosition(it)}")) }
+        meta.lore(lore)
 
         wand.itemMeta = meta
+        sendMessage(p,"§e§lSet $label:§f§l${displayPosition(position)}")
     }
 
-    private fun displayPosition(x: Any,y: Any,z: Any) = "X:$x,Y:$y,Z:$z"
+    //ワンドに保存した"x;y;z"を表示用にする
+    private fun displayPosition(position: String):String{
+        val (x,y,z) = position.split(";")
+        return "X:$x,Y:$y,Z:$z"
+    }
 
     @EventHandler
     fun joinEvent(e:PlayerJoinEvent){

@@ -116,7 +116,7 @@ class Region {
 //                        rg.asyncDelete()
 //                        Bukkit.getLogger().warning("id:${id}は存在しないワールドだったので、削除しました!")
                     }else {
-                        //Regions created before the city was saved with them
+                        //以前のバージョンで作成した土地には、所属する都市が保存されていない
                         if (rg.data.city == null && rg.server == Plugin.serverName)rg.reloadBelongingCity()
                         regionMap[id] = rg
                     }
@@ -311,6 +311,11 @@ class Region {
 //    }
 
 
+    //所属する都市を取得。cityMapはnullのキーで検索すると例外になるので、都市が未設定の土地を先に除く
+    private fun getCity():City?{
+        return data.city?.let { City.cityMap[it] }
+    }
+
     fun canOwn(player:Player):Boolean{
         if(Plugin.ownableCityNum!=-1){
             val cities=Utility.playerLivedCities(player)
@@ -323,7 +328,7 @@ class Region {
         }
 
         val rgNumInCity=regionMap.values.filter { region->region.ownerUUID==player.uniqueId&&region.data.city==data.city }.size
-        val city=data.city?.let { City.cityMap[it] }
+        val city=getCity()
         if (city == null){
             Utility.sendMessage(player,"§c§l土地の所属する都市が見つかりません。運営に報告してください")
             return false
@@ -346,7 +351,7 @@ class Region {
             return
         }
 
-        if(getUserList().size < (data.city?.let { City.cityMap[it] }?.data?.maxUser ?: -1)){
+        if(getUserList().size < (getCity()?.data?.maxUser ?: -1)){
             User(player.uniqueId,this)
                     .asyncSave()
 
