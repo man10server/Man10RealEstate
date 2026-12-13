@@ -339,6 +339,8 @@ object Command:CommandExecutor {
                 "settp" ->{
                     if (!sender.hasPermission(USER))return true
 
+                    if (args.size != 2)return false
+
                     val id = args[1].toIntOrNull()?:return false
 
                     if (!Utility.hasRegionPermission(sender, id))return false
@@ -400,11 +402,15 @@ object Command:CommandExecutor {
                     if (args.size != 3)return false
 
                     val id = args[1].toIntOrNull()?:return false
-                    val status = args[2]
+                    val status = Region.Status.entries.firstOrNull { it.name.equals(args[2],true) }
                     val rg = Region.regionMap[id]?:return false
 
+                    if (status == null){
+                        sendMessage(sender,"§c§l不正なステータスです。指定可能: ${Region.Status.entries.joinToString(",") { it.name }}")
+                        return true
+                    }
 
-                    rg.setStatus(sender,Region.Status.valueOf(status))
+                    rg.setStatus(sender,status)
                     rg.asyncSave()
 
                     return true
@@ -749,7 +755,12 @@ object Command:CommandExecutor {
                         return true
                     }
 
-                    val id = args[1].toInt()
+                    val id = args[1].toIntOrNull()
+
+                    if (id == null){
+                        sendMessage(sender,"§c§l数字を入力してください")
+                        return true
+                    }
 
                     sendMessage(sender,"${id}の設定")
                     sender.sendMessage(text("§b§n金額の設定")
@@ -779,12 +790,13 @@ object Command:CommandExecutor {
 
                     if (isRg){
 
-                        if (!NumberUtils.isNumber(args[2])){
+                        val id = args[2].toIntOrNull()
+
+                        if (id == null){
                             sendMessage(sender,"§c§l数字を入力してください")
                             return true
                         }
 
-                        val id = args[2].toInt()
                         val rg = Region.regionMap[id]
 
                         if (rg == null){
@@ -1104,6 +1116,8 @@ object Command:CommandExecutor {
 
                     if (sender !is Player)return false
 
+                    if (args.size != 2)return false
+
                     val uuid = Bukkit.getPlayer(args[1])?.uniqueId
 
                     if (uuid==null){
@@ -1151,10 +1165,9 @@ object Command:CommandExecutor {
 
 
                     if (args.size != 3)return false
-                    if (!NumberUtils.isNumber(args[2]))return false
 
                     val cities=City.getPartialMatchCities(args[1])
-                    val max= args[2].toInt()
+                    val max= args[2].toIntOrNull()?:return false
 
                     if (cities.isEmpty()){
                         sendMessage(sender,"存在しない都市")
@@ -1171,6 +1184,8 @@ object Command:CommandExecutor {
                 }
 
                 "remit" ->{//mreop remit <id>
+
+                    if (args.size != 2)return false
 
                     val id = args[1].toIntOrNull()
 
@@ -1221,12 +1236,9 @@ object Command:CommandExecutor {
                 "buyscore" ->{
 
                     if (args.size != 3)return false
-                    if (!NumberUtils.isNumber(args[2]))return false
-
-
 
                     val cities = City.getPartialMatchCities(args[1])
-                    val score= args[2].toInt()
+                    val score= args[2].toIntOrNull()?:return false
 
                     if (cities.isEmpty()){
                         sendMessage(sender,"存在しない都市")
@@ -1243,10 +1255,9 @@ object Command:CommandExecutor {
                 "livescore" ->{
 
                     if (args.size != 3)return false
-                    if (!NumberUtils.isNumber(args[2]))return false
 
                     val cities = City.getPartialMatchCities(args[1])
-                    val score= args[2].toInt()
+                    val score= args[2].toIntOrNull()?:return false
 
                     if (cities.isEmpty()){
                         sendMessage(sender,"存在しない都市")
@@ -1308,6 +1319,8 @@ object Command:CommandExecutor {
 
                 "denytp" -> { //mreop denytp <id>
 
+                    if (args.size != 2)return false
+
                     val id = args[1].toIntOrNull()?:return false
 
                     val rg = Region.regionMap[id]?:return false
@@ -1327,6 +1340,7 @@ object Command:CommandExecutor {
 
                 "setprice"->{
 
+                    if (args.size != 3)return false
 
                     val id = args[1].toIntOrNull()
                     val price = Utility.parseAmount(args[2])
