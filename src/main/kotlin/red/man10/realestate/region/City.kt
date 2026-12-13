@@ -155,8 +155,11 @@ class City constructor(val cityId:String){
             //税額が0の場合は支払い処理を行わない
             if (amount <= 0.0) return
 
-            val result = Plugin.bank.tryWithdraw(rg.ownerUUID!!,amount,
-                    "Man10RealEstate Tax","税金の支払い")
+            val result = withdrawTax(rg.ownerUUID!!,amount,"税金の支払い")
+            if (result.indeterminate){
+                acceptUnknownResult(rg,amount,result)
+                return
+            }
             if (!result.success){
                 val reason = "${result.errorMessage}(status=${result.httpStatus})"
                 //残高不足→滞納(WARN)。それ以外(Bank障害等)はERRORにして日次リトライ対象にする
@@ -183,8 +186,11 @@ class City constructor(val cityId:String){
             if (amount <= 0.0) return
 
             //ここで支払い失敗したら土地を手放す
-            val result = Plugin.bank.tryWithdraw(rg.ownerUUID!!,amount,
-                    "Man10RealEstate Tax","税金の支払い(延滞)")
+            val result = withdrawTax(rg.ownerUUID!!,amount,"税金の支払い(延滞)")
+            if (result.indeterminate){
+                acceptUnknownResult(rg,amount,result)
+                return
+            }
             if (!result.success){
                 val reason = "${result.errorMessage}(status=${result.httpStatus})"
                 //残高不足→初期化(没収)。それ以外(Bank障害等)はWARN_ERRORにして日次リトライ対象にする
@@ -199,6 +205,19 @@ class City constructor(val cityId:String){
                 return
             }
             Logger.logger(rg.ownerUUID!!,"滞納税金の支払い成功 税額:$amount 残高:${result.balance}",rg.id)
+            rg.taxStatus = Region.TaxStatus.SUCCESS
+            rg.asyncSave()
+        }
+
+        //While the bank is down nothing is sent, so the region can safely be charged again later.
+        private fun withdrawTax(uuid: UUID,amount: Double,displayNote: String):BankTransactionResult{
+            if (Plugin.bank.getBalanceOrNull(uuid) == null)return BankTransactionResult.unavailable()
+            return Plugin.bank.tryWithdraw(uuid,amount,"Man10RealEstate Tax",displayNote)
+        }
+
+        //The bank may already have taken the money, and a later charge would be a new request that takes it again.
+        private fun acceptUnknownResult(rg: Region,amount: Double,result: BankTransactionResult){
+            Logger.logger(rg.ownerUUID!!,"税金の支払い結果が不明のため再徴収しません(要確認) 税額:$amount requestId:${result.requestId}",rg.id)
             rg.taxStatus = Region.TaxStatus.SUCCESS
             rg.asyncSave()
         }
