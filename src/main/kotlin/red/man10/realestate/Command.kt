@@ -832,7 +832,7 @@ object Command:CommandExecutor {
                 "reload" ->{
 
                     City.asyncLoad()
-                    Plugin.loadRegions()
+                    Plugin.loadRegionsAndUsers()
                     plugin.loadConfig()
 
                     sendMessage(sender,"§e§lリロード完了")
