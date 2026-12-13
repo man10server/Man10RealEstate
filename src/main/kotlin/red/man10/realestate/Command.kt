@@ -40,10 +40,12 @@ object Command:CommandExecutor {
     const val OP = "mre.op"
 
     private val userConfirm = ConcurrentHashMap<UUID,Int>()
-    private val buyConfirmKey = HashMap<UUID, Int>()
+    private val buyConfirmKey = HashMap<UUID, PendingPurchase>()
     private val ownerConfirmKey = HashMap<UUID,Int>()
 
     private var isRunning=AtomicBoolean(false)
+
+    private data class PendingPurchase(val regionId:Int,val price:Double)
 
     override fun onCommand(sender: CommandSender, command: Command, label: String, args: Array<out String>): Boolean {
 
@@ -92,16 +94,16 @@ object Command:CommandExecutor {
 
                     if (!hasPermission(sender,USER))return false
 
-                    val id = buyConfirmKey[sender.uniqueId]?:return false
+                    val purchase = buyConfirmKey[sender.uniqueId]?:return false
                     buyConfirmKey.remove(sender.uniqueId) //購入確認キー消去
 
                     async.execute {
-                        val rg = Region.regionMap[id]
+                        val rg = Region.regionMap[purchase.regionId]
                         if (rg == null){
                             sendMessage(sender,"§c§l存在しない土地です")
                             return@execute
                         }
-                        rg.buy(sender)
+                        rg.buy(sender,purchase.price)
                     }
                     return true
                 }
@@ -122,7 +124,7 @@ object Command:CommandExecutor {
                     }
 
                     // 購入確認キーを生成
-                    buyConfirmKey[sender.uniqueId] = id
+                    buyConfirmKey[sender.uniqueId] = PendingPurchase(id,rg.price)
 
 
                     sendMessage(sender,"§e§l値段：${format(rg.price)}")

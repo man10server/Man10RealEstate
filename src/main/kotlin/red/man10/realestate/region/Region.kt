@@ -241,7 +241,7 @@ class Region {
     }
 
     @Synchronized
-    fun buy(p: Player){
+    fun buy(p: Player,confirmedPrice: Double){
 
         val city = City.where(teleport)
         if (city == null){
@@ -264,15 +264,20 @@ class Region {
             return
         }
 
+        if (price != confirmedPrice){
+            Utility.sendMessage(p, "§c§l確認後に値段が変更されました。もう一度購入画面から確認してください")
+            return
+        }
+
         if(!canOwn(p))return
 
-        if (!Plugin.vault.withdraw(p.uniqueId,price)){
+        if (!Plugin.vault.withdraw(p.uniqueId,confirmedPrice)){
             Utility.sendMessage(p, "§c§l電子マネーが足りません！")
             return
         }
 
         if (ownerUUID != null){
-            Plugin.bank.deposit(ownerUUID!!,price,"Man10RealEstate RegionProfit","土地の売上")
+            Plugin.bank.deposit(ownerUUID!!,confirmedPrice,"Man10RealEstate RegionProfit","土地の売上")
         }
 
         setOwner(p)
