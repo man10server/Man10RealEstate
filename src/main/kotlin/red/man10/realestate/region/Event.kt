@@ -37,6 +37,9 @@ object Event :Listener{
 
     var maxContainers = 24
 
+    private val FIRST_POSITION = NamespacedKey.fromString("first")!!
+    private val SECOND_POSITION = NamespacedKey.fromString("second")!!
+
     /**
      * 看板のアップデート
      */
@@ -54,52 +57,38 @@ object Event :Listener{
     }
 
     private fun setFirstPosition(p:Player,loc: Location,wand:ItemStack){
-
-        val meta = wand.itemMeta
-
-        val lore = meta.lore()?: mutableListOf()
-
-        meta.persistentDataContainer.set(NamespacedKey.fromString("first")!!, PersistentDataType.STRING,"${loc.blockX};${loc.blockY};${loc.blockZ}")
-
-
-        if (lore.size>=5){
-            lore[0] = text("§aOwner:§f${p.name}")
-            lore[1] = text("§aServer:§f$serverName")
-            lore[2] = text("§aWorld:§f${p.world.name}")
-            lore[3] = text("§aStart:§fX:${loc.blockX},Y:${loc.blockY},Z:${loc.blockZ}")
-        }else{
-            lore.add(text("§aOwner:§f${p.name}"))
-            lore.add(text("§aServer:§f"+p.server.name))
-            lore.add(text("§aWorld:§f"+p.world.name))
-            lore.add(text("§aStart:§fX:${loc.blockX},Y:${loc.blockY},Z:${loc.blockZ}"))
-        }
-
-        meta.lore(lore)
-
-        wand.itemMeta = meta
-        sendMessage(p,"§e§lSet Start:§f§lX:${loc.blockX},Y:${loc.blockY},Z:${loc.blockZ}")
+        savePosition(p,loc,wand,FIRST_POSITION)
+        sendMessage(p,"§e§lSet Start:§f§l${displayPosition(loc.blockX,loc.blockY,loc.blockZ)}")
     }
 
     private fun setSecondPosition(p:Player,loc: Location,wand:ItemStack){
+        savePosition(p,loc,wand,SECOND_POSITION)
+        sendMessage(p,"§e§lSet End:§f§l${displayPosition(loc.blockX,loc.blockY,loc.blockZ)}")
+    }
+
+    private fun savePosition(p:Player,loc: Location,wand:ItemStack,key: NamespacedKey){
 
         val meta = wand.itemMeta
+        val data = meta.persistentDataContainer
 
-        val lore = meta.lore()?: mutableListOf()
+        data.set(key, PersistentDataType.STRING,"${loc.blockX};${loc.blockY};${loc.blockZ}")
 
-        meta.persistentDataContainer.set(NamespacedKey.fromString("second")!!, PersistentDataType.STRING,"${loc.blockX};${loc.blockY};${loc.blockZ}")
+        fun positionLore(label: String,positionKey: NamespacedKey) = data[positionKey, PersistentDataType.STRING]
+            ?.split(";")?.let { text("§a$label:§f${displayPosition(it[0],it[1],it[2])}") }
 
-        if (lore.size == 5){
-            lore[4] = text("§aEnd:§fX:${loc.blockX},Y:${loc.blockY},Z:${loc.blockZ}")
-        }else{
-            lore.add(text("§aEnd:§fX:${loc.blockX},Y:${loc.blockY},Z:${loc.blockZ}"))
-        }
-
-        meta.lore(lore)
+        //The create command expects 5 lines once both positions are set.
+        meta.lore(listOfNotNull(
+            text("§aOwner:§f${p.name}"),
+            text("§aServer:§f$serverName"),
+            text("§aWorld:§f${p.world.name}"),
+            positionLore("Start",FIRST_POSITION),
+            positionLore("End",SECOND_POSITION)
+        ))
 
         wand.itemMeta = meta
-        sendMessage(p,"§e§lSet End:§f§lX:${loc.blockX},Y:${loc.blockY},Z:${loc.blockZ}")
-
     }
+
+    private fun displayPosition(x: Any,y: Any,z: Any) = "X:$x,Y:$y,Z:$z"
 
     @EventHandler
     fun joinEvent(e:PlayerJoinEvent){
