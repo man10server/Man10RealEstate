@@ -148,6 +148,12 @@ object Command:CommandExecutor {
                     val id = args[1].toIntOrNull()?:return false
 
 
+                    //A bookmark of a deleted region can still be removed.
+                    if (!Region.regionMap.containsKey(id) && Bookmark.bookmarkMap[sender.uniqueId]?.contains(id) != true){
+                        sendMessage(sender,"§c§l指定したIDの土地は存在しません")
+                        return true
+                    }
+
                     Bookmark.changeBookmark(sender,id)
 
                     return true
