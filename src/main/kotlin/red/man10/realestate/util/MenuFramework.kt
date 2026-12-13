@@ -129,7 +129,8 @@ open class MenuFramework(val p:Player,private val menuSize: Int, private val tit
                 pop(p)//ひとつ前のメニューに戻るためにスタックを一個削除
                 pop(p)?.open()
             }
-            if (e.reason == InventoryCloseEvent.Reason.PLUGIN){
+            //Disconnects, deaths and the like also end the menu. Only moving to another menu keeps it.
+            if (e.reason != InventoryCloseEvent.Reason.PLAYER && e.reason != InventoryCloseEvent.Reason.OPEN_NEW){
                 menuStack.remove(e.player.uniqueId)
             }
         })
