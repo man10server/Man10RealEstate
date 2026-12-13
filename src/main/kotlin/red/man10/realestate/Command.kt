@@ -39,7 +39,7 @@ object Command:CommandExecutor {
     private const val SET_PRICE="mre.user.setprice"
     const val OP = "mre.op"
 
-    private val userConfirm = ConcurrentHashMap<UUID,Int>()
+    private val userConfirm = ConcurrentHashMap<UUID,PendingRequest>()
     private val buyConfirmKey = HashMap<UUID, PendingPurchase>()
     private val ownerConfirmKey = ConcurrentHashMap<UUID,PendingRequest>()
 
@@ -208,7 +208,7 @@ object Command:CommandExecutor {
 
                         user.sendMessage(text(prefix).append(text("§b§l§n[住民になる]")
                             .clickEvent(ClickEvent.runCommand("/mre acceptuser"))))
-                        userConfirm[user.uniqueId] = id
+                        userConfirm[user.uniqueId] = PendingRequest(id,data.ownerUUID)
                     }
 
                     return true
@@ -219,13 +219,16 @@ object Command:CommandExecutor {
 
                     if (!hasPermission(sender,GUEST))return false
 
-                    if (!userConfirm.keys.contains(sender.uniqueId))return false
+                    val request = userConfirm.remove(sender.uniqueId)?:return false
+                    val rg = Region.regionMap[request.regionId]
+                    val ownerUUID = rg?.ownerUUID
 
-                    val id = userConfirm[sender.uniqueId]?:return false
-                    val rg = Region.regionMap[id]!!
-                    userConfirm.remove(sender.uniqueId)
+                    if (ownerUUID == null || ownerUUID != request.ownerUUID){
+                        sendMessage(sender,"§c§l招待の後に土地のオーナーが変わったため、この招待は無効です")
+                        return true
+                    }
 
-                    val owner = Bukkit.getPlayer(rg.ownerUUID!!)
+                    val owner = Bukkit.getPlayer(ownerUUID)
 
                     if (owner == null){
                         sendMessage(sender,"家主がログアウトしたためキャンセルされました")
