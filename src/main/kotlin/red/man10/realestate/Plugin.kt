@@ -16,7 +16,9 @@ import red.man10.realestate.util.MenuFramework
 import red.man10.realestate.util.MySQLManager
 import java.time.DayOfWeek
 import java.time.LocalDateTime
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.logging.Level
 
 
@@ -50,6 +52,8 @@ class Plugin : JavaPlugin(), Listener {
         var supportedProxy = false
         var otherMREServers = listOf<String>()
     }
+
+    private val stopSignal = CountDownLatch(1)
 
     override fun onEnable() { // Plugin startup logic
         if (supportedProxy()){
@@ -95,6 +99,7 @@ class Plugin : JavaPlugin(), Listener {
     }
 
     override fun onDisable() { // Plugin shutdown logic
+        stopSignal.countDown()
         Logger.logger("プラグイン終了")
         async.shutdown()
     }
@@ -143,7 +148,8 @@ class Plugin : JavaPlugin(), Listener {
             var lastDay = LocalDateTime.now()
             var lastMonth = LocalDateTime.now()
 
-            while (true){
+            //Not an interrupt, which could cut a payment off halfway.
+            while (!stopSignal.await(1,TimeUnit.MINUTES)){
 
                 val now = LocalDateTime.now()
                 val isChangeDay = lastDay.dayOfYear != now.dayOfYear
@@ -184,8 +190,6 @@ class Plugin : JavaPlugin(), Listener {
                     if (payTax){City.payTax()}
 
                 }
-
-                Thread.sleep(1000*60)
             }
         }.start()
 
