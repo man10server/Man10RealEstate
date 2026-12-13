@@ -529,6 +529,10 @@ class Region {
     }
 
     fun teleport(player: Player){
+        if (!teleport.isWorldLoaded){
+            Utility.sendMessage(player,"§c§lこの土地のワールドはこのサーバーにありません")
+            return
+        }
         player.teleport(teleport)
     }
     ///
