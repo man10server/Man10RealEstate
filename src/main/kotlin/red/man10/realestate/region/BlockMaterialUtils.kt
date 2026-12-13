@@ -133,6 +133,11 @@ object BlockMaterialUtils {
         return false
     }
 
+    //Blocks that break when stepped on
+    fun isTrampled(type:Material):Boolean{
+        return type == Material.FARMLAND || type == Material.TURTLE_EGG
+    }
+
     fun getAllowedBlocks(permission: Permission):List<Material>{
         return interactiveBlockMap[permission]?: listOf()
     }

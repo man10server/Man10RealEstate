@@ -323,7 +323,13 @@ object Event :Listener{
         val region=getCurrentRegion(block.location)
         val mreInteractEvent=MREInteractEvent(e,false,region)
 
-        if (BlockMaterialUtils.getAllowedBlocks(Permission.DOOR).contains(block.type)){
+        if (e.action==Action.PHYSICAL){
+            //Stepping only matters where it destroys the block. Pressure plates and tripwires stay usable.
+            if (BlockMaterialUtils.isTrampled(block.type)&&!(region?.canEditBlock(p)?:p.isOp)){
+                mreInteractEvent.isCancelled=true
+            }
+        }
+        else if (BlockMaterialUtils.getAllowedBlocks(Permission.DOOR).contains(block.type)){
 
             if(!(region?.canUseDoor(p)?:p.isOp)) {
                 mreInteractEvent.isCancelled=true
@@ -335,9 +341,6 @@ object Event :Listener{
             }
         }
         else if(BlockMaterialUtils.isInteractive(block)&&!(region?.canInteract(p)?:p.isOp)){
-            mreInteractEvent.isCancelled=true
-        }
-        else if(e.action==Action.PHYSICAL&&!(region?.canEditBlock(p)?:p.isOp)){
             mreInteractEvent.isCancelled=true
         }
 
