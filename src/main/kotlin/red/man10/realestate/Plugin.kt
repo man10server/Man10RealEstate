@@ -131,6 +131,7 @@ class Plugin : JavaPlugin(), Listener {
         return false
     }
 
+    //このサーバーの土地のうち、支払い周期(0:月 1:週 2:日)が一致するものの賃料を徴収する
     private fun payRent(span:Int){
         Region.regionMap.values.filter { it.span == span && it.server == serverName }.forEach {
             try {
@@ -148,7 +149,7 @@ class Plugin : JavaPlugin(), Listener {
             var lastDay = LocalDateTime.now()
             var lastMonth = LocalDateTime.now()
 
-            //Not an interrupt, which could cut a payment off halfway.
+            //interruptで止めると支払いが途中で切れることがあるので、1分ごとの待機中にだけ止まるようにする
             while (!stopSignal.await(1,TimeUnit.MINUTES)){
 
                 val now = LocalDateTime.now()

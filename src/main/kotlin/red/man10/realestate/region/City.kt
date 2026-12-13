@@ -139,7 +139,7 @@ class City constructor(val cityId:String){
             rgList.forEach { chargeSafely(it,::chargeOverdueTax) }
         }
 
-        //One broken region must not keep the others from being charged.
+        //1件で例外が起きても、残りの土地の徴収を続ける
         private fun chargeSafely(rg: Region,charge: (Region)->Unit){
             try {
                 charge(rg)
@@ -149,82 +149,83 @@ class City constructor(val cityId:String){
         }
 
         private fun chargeTax(rg: Region){
+            val uuid = rg.ownerUUID!!
             //payTaxは常に通常税額で徴収(ペナルティ徴収はpayTaxFromWarnRegion)
             val amount = getTax(rg.id, applyPenalty = false)
 
             //税額が0の場合は支払い処理を行わない
             if (amount <= 0.0) return
 
-            val result = withdrawTax(rg.ownerUUID!!,amount,"税金の支払い")
-            if (result.indeterminate){
-                acceptUnknownResult(rg,amount,result)
-                return
+            val result = withdrawTax(uuid,amount,"税金の支払い")
+            val reason = "${result.errorMessage}(status=${result.httpStatus})"
+
+            when{
+                result.success ->
+                    updateTaxStatus(rg,Region.TaxStatus.SUCCESS,"税金の支払い成功 税額:$amount 残高:${result.balance}")
+
+                //引き落とし済みの可能性があるので再徴収しない
+                result.indeterminate -> acceptUnknownResult(rg,amount,result)
+
+                //残高不足→滞納(WARN)
+                isInsufficientBalance(uuid,amount,result) ->
+                    updateTaxStatus(rg,Region.TaxStatus.WARN,"税金の支払い失敗(残高不足) 理由:$reason")
+
+                //Bank障害など→ERRORにして日次リトライ対象にする
+                else ->
+                    updateTaxStatus(rg,Region.TaxStatus.ERROR,"税金の支払いエラー(リトライ対象) 理由:$reason")
             }
-            if (!result.success){
-                val reason = "${result.errorMessage}(status=${result.httpStatus})"
-                //残高不足→滞納(WARN)。それ以外(Bank障害等)はERRORにして日次リトライ対象にする
-                if (!isInsufficientBalance(rg.ownerUUID!!,amount,result)){
-                    Logger.logger(rg.ownerUUID!!,"税金の支払いエラー(リトライ対象) 理由:$reason",rg.id)
-                    rg.taxStatus = Region.TaxStatus.ERROR
-                    rg.asyncSave()
-                    return
-                }
-                Logger.logger(rg.ownerUUID!!,"税金の支払い失敗(残高不足) 理由:$reason",rg.id)
-                rg.taxStatus = Region.TaxStatus.WARN
-                rg.asyncSave()
-                return
-            }
-            Logger.logger(rg.ownerUUID!!,"税金の支払い成功 税額:$amount 残高:${result.balance}",rg.id)
-            rg.taxStatus = Region.TaxStatus.SUCCESS
-            rg.asyncSave()
         }
 
         private fun chargeOverdueTax(rg: Region){
+            val uuid = rg.ownerUUID!!
             val amount = getTax(rg.id)
 
             //税額が0の場合は支払い処理を行わない
             if (amount <= 0.0) return
 
-            //ここで支払い失敗したら土地を手放す
-            val result = withdrawTax(rg.ownerUUID!!,amount,"税金の支払い(延滞)")
-            if (result.indeterminate){
-                acceptUnknownResult(rg,amount,result)
-                return
-            }
-            if (!result.success){
-                val reason = "${result.errorMessage}(status=${result.httpStatus})"
-                //残高不足→初期化(没収)。それ以外(Bank障害等)はWARN_ERRORにして日次リトライ対象にする
-                if (!isInsufficientBalance(rg.ownerUUID!!,amount,result)){
-                    Logger.logger(rg.ownerUUID!!,"滞納税金の支払いエラー(リトライ対象) 理由:$reason",rg.id)
-                    rg.taxStatus = Region.TaxStatus.WARN_ERROR
-                    rg.asyncSave()
-                    return
+            val result = withdrawTax(uuid,amount,"税金の支払い(延滞)")
+            val reason = "${result.errorMessage}(status=${result.httpStatus})"
+
+            when{
+                result.success ->
+                    updateTaxStatus(rg,Region.TaxStatus.SUCCESS,"滞納税金の支払い成功 税額:$amount 残高:${result.balance}")
+
+                //引き落とし済みの可能性があるので再徴収しない
+                result.indeterminate -> acceptUnknownResult(rg,amount,result)
+
+                //残高不足→初期化(没収)
+                isInsufficientBalance(uuid,amount,result) ->{
+                    Logger.logger(uuid,"滞納税金の支払い失敗 初期化 理由:$reason",rg.id)
+                    rg.initialize()
                 }
-                Logger.logger(rg.ownerUUID!!,"滞納税金の支払い失敗 初期化 理由:$reason",rg.id)
-                rg.initialize()
-                return
+
+                //Bank障害など→WARN_ERRORにして日次リトライ対象にする
+                else ->
+                    updateTaxStatus(rg,Region.TaxStatus.WARN_ERROR,"滞納税金の支払いエラー(リトライ対象) 理由:$reason")
             }
-            Logger.logger(rg.ownerUUID!!,"滞納税金の支払い成功 税額:$amount 残高:${result.balance}",rg.id)
-            rg.taxStatus = Region.TaxStatus.SUCCESS
-            rg.asyncSave()
         }
 
-        //While the bank is down nothing is sent, so the region can safely be charged again later.
+        //Bankに接続できない時は出金を送らない。送っていなければ、後で再徴収しても二重にならない
         private fun withdrawTax(uuid: UUID,amount: Double,displayNote: String):BankTransactionResult{
             if (Plugin.bank.getBalanceOrNull(uuid) == null)return BankTransactionResult.unavailable()
             return Plugin.bank.tryWithdraw(uuid,amount,"Man10RealEstate Tax",displayNote)
         }
 
-        //The bank may already have taken the money, and a later charge would be a new request that takes it again.
+        //再徴収はBankにとって別の取引なので、もう一度引き落とされる。そのため徴収済みとして扱い、確認用のログを残す
         private fun acceptUnknownResult(rg: Region,amount: Double,result: BankTransactionResult){
-            Logger.logger(rg.ownerUUID!!,"税金の支払い結果が不明のため再徴収しません(要確認) 税額:$amount requestId:${result.requestId}",rg.id)
-            rg.taxStatus = Region.TaxStatus.SUCCESS
+            updateTaxStatus(rg,Region.TaxStatus.SUCCESS,"税金の支払い結果が不明のため再徴収しません(要確認) 税額:$amount requestId:${result.requestId}")
+        }
+
+        private fun updateTaxStatus(rg: Region,status: Region.TaxStatus,log: String){
+            Logger.logger(rg.ownerUUID!!,log,rg.id)
+            rg.taxStatus = status
             rg.asyncSave()
         }
 
-        //The bank also answers 409 when it blocks withdrawals for an overdue loan, so check the balance itself.
+        //Bankはローン延滞で出金を止めている時も409を返すので、残高不足かどうかは実際の残高で確かめる
         private fun isInsufficientBalance(uuid: UUID,amount: Double,result: BankTransactionResult):Boolean{
             if (result.httpStatus != 409)return false
+            //残高を確認できない時は、残高不足と決めつけない
             val balance = Plugin.bank.getBalanceOrNull(uuid)?:return false
             return balance < amount
         }
