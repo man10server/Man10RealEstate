@@ -931,8 +931,6 @@ object Command:CommandExecutor {
                         return true
                     }
 
-                    if (!NumberUtils.isNumber(args[2]))return true
-
                     val isRg = args[1] == "rg"
 
                     val meta = wand.itemMeta
@@ -948,14 +946,12 @@ object Command:CommandExecutor {
 
                     if (isRg){
 
-                        val id = args[2].toInt()
-                        val rg = Region.regionMap[id]
+                        val rg = args[2].toIntOrNull()?.let { Region.regionMap[it] }
 
                         if (rg == null){
                             sendMessage(sender,"§c§l存在しない土地です！")
                             return true
                         }
-
                         rg.startPosition = startPosition
                         rg.endPosition = endPosition
 
@@ -1049,14 +1045,26 @@ object Command:CommandExecutor {
 
                 "init" ->{
 
+                    val price = args.getOrNull(2)?.let { Utility.parseAmount(it) }
+                    if (price == null){
+                        sendMessage(sender,"/mreop init <id/city名> <price>")
+                        return true
+                    }
+
                     val id = args[1].toIntOrNull()
-                    val price =  args[2].toDouble()
                     if(id!=null) {
                         val rg = Region.regionMap[id] ?: return false
                         rg.initialize(Region.Status.ON_SALE, price)
                     }
                     else{
-                        City.getPartialMatchCities(args[2]).forEach { city->
+                        val cities = City.getPartialMatchCities(args[1])
+
+                        if (cities.isEmpty()){
+                            sendMessage(sender,"存在しない都市")
+                            return false
+                        }
+
+                        cities.forEach { city->
                             Region.regionMap.filter { it.value.data.city==city.cityId }.forEach { (i,region) ->
                                 sender.sendMessage("§aID${i}の土地を初期化")
                                 region.initialize(Region.Status.ON_SALE,price)
