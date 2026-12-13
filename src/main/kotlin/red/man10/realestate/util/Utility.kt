@@ -31,7 +31,7 @@ object Utility {
             return false
         }
 
-        //A saved location may point to a world that is missing or unloaded.
+        //保存されている座標のワールドが、削除されていたり読み込まれていなかったりすることがある
         return loc.isWorldLoaded && loc.world.name == world
 
     }
