@@ -113,9 +113,15 @@ class City constructor(val cityId:String){
             return null
         }
 
+        //指定ステータスかつオーナーがいる、このサーバーの土地(他サーバーの土地はそのサーバーが徴収する)
+        private fun taxableRegions(targetStatus: Region.TaxStatus): List<Region>{
+            return Region.regionMap.values.filter { rg ->
+                rg.taxStatus == targetStatus && rg.ownerUUID != null && rg.server == Plugin.serverName
+            }
+        }
+
         fun payTax(targetStatus: Region.TaxStatus = Region.TaxStatus.SUCCESS){
-            //指定ステータスかつオーナーがいる土地
-            val rgList = Region.regionMap.values.filter { rg -> rg.taxStatus == targetStatus && rg.ownerUUID != null }
+            val rgList = taxableRegions(targetStatus)
 
             Bukkit.getLogger().warning("税金の支払いを行います")
 
@@ -153,8 +159,7 @@ class City constructor(val cityId:String){
         }
 
         fun payTaxFromWarnRegion(targetStatus: Region.TaxStatus = Region.TaxStatus.WARN){
-            //指定ステータス(滞納系)かつオーナーがいる土地
-            val rgList = Region.regionMap.values.filter { rg -> rg.taxStatus == targetStatus && rg.ownerUUID != null }
+            val rgList = taxableRegions(targetStatus)
 
             Bukkit.getLogger().warning("滞納都市の税金の支払いを行います")
 

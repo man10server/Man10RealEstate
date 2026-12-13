@@ -125,6 +125,10 @@ class Plugin : JavaPlugin(), Listener {
         return false
     }
 
+    private fun payRent(span:Int){
+        Region.regionMap.values.filter { it.span == span && it.server == serverName }.forEach { it.payRent() }
+    }
+
     private fun runDailyTask(){
 
         Thread{
@@ -143,7 +147,7 @@ class Plugin : JavaPlugin(), Listener {
                 if (isChangeDay){
                     Logger.logger("日付の変更を検知")
                     lastDay = LocalDateTime.now()
-                    Region.regionMap.filterValues { it.span == 2 }.values.forEach { it.payRent() }
+                    payRent(2)
 
                     //Bankエラーで保留中の土地を毎日リトライ(支払日以降に発生するため自然に支払日以降のみ動作)
                     if (payTax){
@@ -161,14 +165,14 @@ class Plugin : JavaPlugin(), Listener {
                 //週変更(月曜日)
                 if (isChangeDay && now.dayOfWeek == DayOfWeek.MONDAY){
                     Logger.logger("週の変更を検知")
-                    Region.regionMap.filterValues { it.span == 1 }.values.forEach { it.payRent() }
+                    payRent(1)
                 }
 
                 //月変更
                 if (isChangeMonth){
                     Logger.logger("月の変更を検知")
                     lastMonth = LocalDateTime.now()
-                    Region.regionMap.filterValues { it.span == 0 }.values.forEach { it.payRent() }
+                    payRent(0)
 
                     if (payTax){City.payTax()}
 
