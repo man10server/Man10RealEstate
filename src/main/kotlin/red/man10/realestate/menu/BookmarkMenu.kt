@@ -48,16 +48,16 @@ class BookmarkMenu(p:Player,val page:Int = 0) : MenuFramework(p, LARGE_CHEST_SIZ
         if (page!=0){
             val previous = Button(Material.RED_STAINED_GLASS_PANE)
             previous.title("前のページへ")
-            previous.setClickAction{ BookmarkMenu(p,page-1) }
+            previous.setClickAction{ BookmarkMenu(p,page-1).open() }
             arrayOf(45,46,47).forEach { setButton(previous,it) }
 
         }
 
         //next
-        if (inc>=44){
+        if ((Bookmark.bookmarkMap[p.uniqueId]?.size?: 0) > (page+1)*45){
             val next = Button(Material.RED_STAINED_GLASS_PANE)
             next.title("次のページへ")
-            next.setClickAction{ BookmarkMenu(p,page+1) }
+            next.setClickAction{ BookmarkMenu(p,page+1).open() }
             arrayOf(51,52,53).forEach { setButton(next,it) }
         }
     }
