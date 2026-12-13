@@ -63,6 +63,11 @@ object Utility {
         return String.format("%,.0f",double)
     }
 
+    //Returns null unless the text is a finite amount of 0 or more. Adding 0.0 turns -0.0 into 0.0.
+    fun parseAmount(text: String):Double?{
+        return text.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }?.plus(0.0)
+    }
+
     //プレイヤーが所持している土地がある都市の名前を返す
     fun playerLivedCities(player:Player):ArrayList<String>{
         val cities=ArrayList<String>()

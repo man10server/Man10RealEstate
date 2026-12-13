@@ -368,10 +368,10 @@ object Command:CommandExecutor {
 
                     if (!Utility.hasRegionPermission(sender, id))return false
 
-                    val rent = args[3].toDoubleOrNull()
+                    val rent = Utility.parseAmount(args[3])
                     val p = Bukkit.getPlayer(args[2])
 
-                    if (rent == null || rent< 0.0 || rent == -0.0){
+                    if (rent == null){
                         sendMessage(sender,"金額の設定に問題があります！")
                         return true
                     }
@@ -418,16 +418,14 @@ object Command:CommandExecutor {
 
                     if (args.size != 3)return false
 
-                    if (!NumberUtils.isNumber(args[2]))return false
-
                     val id = args[1].toIntOrNull()?:return false
                     val rg = Region.regionMap[id]?:return false
 
                     if (!Utility.hasRegionPermission(sender, id))return false
 
-                    val price = args[2].toDoubleOrNull()
+                    val price = Utility.parseAmount(args[2])
 
-                    if (price==null || price <0.0 || price == -0.0){
+                    if (price==null){
                         sendMessage(sender,"§c§l金額の設定に問題があります！")
                         return false
                     }
@@ -1389,8 +1387,8 @@ object Command:CommandExecutor {
 
 
                     val id = args[1].toIntOrNull()
-                    val price = args[2].toDoubleOrNull()
-                    if (price==null || price <0.0 || price == -0.0) {
+                    val price = Utility.parseAmount(args[2])
+                    if (price==null) {
                         sendMessage(sender, "§c§l金額の設定に問題があります！")
                         return false
                     }
