@@ -4,6 +4,7 @@ import com.google.gson.Gson
 import org.bukkit.Bukkit
 import org.bukkit.Location
 import org.bukkit.entity.Player
+import red.man10.man10bank.Bank
 import red.man10.realestate.Command
 import red.man10.realestate.Plugin
 import red.man10.realestate.region.user.Permission
@@ -13,7 +14,10 @@ import red.man10.realestate.util.MySQLManager
 import red.man10.realestate.util.Utility
 import java.lang.Exception
 import java.util.*
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 
 class Region {
@@ -23,6 +27,9 @@ class Region {
         val regionMap = ConcurrentHashMap<Int, Region>()
         val gson = Gson()
         var finishLoading=AtomicBoolean(false)
+
+        //Gateway errors and timeouts, where the bank may still have processed the request
+        private val UNKNOWN_OUTCOME_STATUSES = setOf(408,502,503,504)
 
         fun formatStatus(status: Status):String{
             return when(status){
@@ -271,14 +278,19 @@ class Region {
 
         if(!canOwn(p))return
 
+        val seller = ownerUUID.takeIf { confirmedPrice > 0.0 }
+
+        if (seller != null && !isBankAvailable(seller)){
+            Utility.sendMessage(p, "§c§l銀行に接続できないため購入できません。時間をおいてお試しください")
+            return
+        }
+
         if (!Plugin.vault.withdraw(p.uniqueId,confirmedPrice)){
             Utility.sendMessage(p, "§c§l電子マネーが足りません！")
             return
         }
 
-        if (ownerUUID != null){
-            Plugin.bank.deposit(ownerUUID!!,confirmedPrice,"Man10RealEstate RegionProfit","土地の売上")
-        }
+        if (seller != null && !paySeller(seller,p,confirmedPrice))return
 
         setOwner(p)
         status = Status.PROTECTED
@@ -287,6 +299,47 @@ class Region {
         Logger.logger(p,"土地を購入",id)
 
         Utility.sendMessage(p, "§a§l土地の購入成功！")
+    }
+
+    /**
+     * Pays the seller. When the bank rejects the deposit, refunds the buyer and returns false.
+     */
+    private fun paySeller(seller: UUID,buyer: Player,amount: Double):Boolean{
+        val result = Plugin.bank.tryDeposit(seller,amount,"Man10RealEstate RegionProfit","土地の売上")
+        if (result.success)return true
+
+        val reason = "${result.errorMessage}(status=${result.httpStatus})"
+
+        //The deposit may have gone through, so a refund here could pay out twice.
+        if (result.httpStatus == null || result.httpStatus in UNKNOWN_OUTCOME_STATUSES){
+            Logger.logger(seller,"土地の売上の入金結果が不明(要確認) 金額:$amount 理由:$reason",id)
+            return true
+        }
+
+        Logger.logger(seller,"土地の売上の入金失敗 購入を取り消し 金額:$amount 理由:$reason",id)
+        if (Plugin.vault.deposit(buyer.uniqueId,amount)){
+            Utility.sendMessage(buyer, "§c§l売り主の口座に入金できないため、購入を取り消して返金しました")
+        }else{
+            Logger.logger(buyer,"購入代金の返金失敗(要確認) 金額:$amount",id)
+            Utility.sendMessage(buyer, "§c§l購入を取り消しましたが返金に失敗しました。運営に報告してください")
+        }
+        return false
+    }
+
+    //getBalance() returns 0 on errors, so only the callback version tells whether the bank answered.
+    //The callback runs on the main thread, so never call this from there.
+    private fun isBankAvailable(uuid: UUID):Boolean{
+        val answered = CompletableFuture<Boolean>()
+        Plugin.bank.asyncGetBalance(uuid,object : Bank.ResultTransaction{
+            override fun onResult(resultCode: Int, newBalance: Double) {
+                answered.complete(resultCode == 0)
+            }
+        })
+        return try {
+            answered.get(10,TimeUnit.SECONDS)
+        }catch (e:TimeoutException){
+            false
+        }
     }
 
 
