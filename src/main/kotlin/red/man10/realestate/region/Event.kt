@@ -385,10 +385,8 @@ object Event :Listener{
 
     @EventHandler(priority = EventPriority.LOWEST)
     fun breakEntity(e: HangingBreakByEntityEvent){
-        if(disableWorld.contains(e.remover.world.name))return
-        val p = e.remover?:return
-
-        if (p !is Player)return
+        val p = e.remover as? Player ?: return
+        if(disableWorld.contains(p.world.name))return
 
         //いるのかわからんのでとりあえず分離している
         if(e.entity.type in listOf(EntityType.ITEM_FRAME,EntityType.GLOW_ITEM_FRAME)){
@@ -432,9 +430,11 @@ object Event :Listener{
     fun breakEntity(e:EntityDamageByEntityEvent){
         if(disableWorld.contains(e.damager.world.name))return
 
-        val p = e.damager
+        //The causing entity is the player for arrows, potions and TNT as well.
+        val p = e.damageSource.causingEntity as? Player ?: e.damager as? Player ?: return
 
-        if (p !is Player)return
+        //hurting yourself, e.g. with an ender pearl
+        if (p == e.entity)return
 
         if (!(getCurrentRegion(e.entity.location)?.canEditBlock(p)?:p.isOp)){
             sendMessage(p,"§7このブロックを触ることはできません！")
