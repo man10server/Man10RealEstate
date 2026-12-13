@@ -9,20 +9,23 @@ import org.bukkit.block.Block
 import org.bukkit.block.Sign
 import org.bukkit.entity.EntityType
 import org.bukkit.entity.Player
+import org.bukkit.entity.Projectile
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
 import org.bukkit.event.block.Action
 import org.bukkit.event.block.BlockBreakEvent
+import org.bukkit.event.block.BlockFertilizeEvent
 import org.bukkit.event.block.BlockPlaceEvent
 import org.bukkit.event.block.SignChangeEvent
+import org.bukkit.event.block.TNTPrimeEvent
 import org.bukkit.event.entity.EntityChangeBlockEvent
 import org.bukkit.event.entity.EntityDamageByEntityEvent
+import org.bukkit.event.entity.EntityPlaceEvent
 import org.bukkit.event.hanging.HangingBreakByEntityEvent
 import org.bukkit.event.hanging.HangingPlaceEvent
 import org.bukkit.event.player.*
 import org.bukkit.inventory.ItemStack
-import org.bukkit.material.Colorable
 import org.bukkit.persistence.PersistentDataType
 import red.man10.realestate.Command
 import red.man10.realestate.Plugin.Companion.WAND_NAME
@@ -314,9 +317,7 @@ object Event :Listener{
 
             if (!e.hasItem()){return}
 
-            val dye = e.item!!.itemMeta
-
-            if (dye !is Colorable && e.item!!.type != Material.GLOW_INK_SAC)return
+            if (!BlockMaterialUtils.isSignModifier(e.item!!.type))return
         }
 
 
@@ -462,11 +463,49 @@ object Event :Listener{
 
         if (p !is Player)return
 
-        if (!(getCurrentRegion(e.entity.location)?.canEditBlock(p)?:p.isOp)){
+        //The player may stand outside the region the block is in.
+        if (!(getCurrentRegion(e.block.location)?.canEditBlock(p)?:p.isOp)){
             sendMessage(p,"§7このブロックを触ることはできません！")
             e.isCancelled = true
         }
 
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    fun fertilize(e: BlockFertilizeEvent){
+        if(disableWorld.contains(e.block.world.name))return
+        val p = e.player?:return
+
+        if (!(getCurrentRegion(e.block.location)?.canEditBlock(p)?:p.isOp)){
+            sendMessage(p,"§7ここで骨粉を使うことはできません！")
+            e.isCancelled = true
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    fun placeEntity(e: EntityPlaceEvent){
+        if(disableWorld.contains(e.block.world.name))return
+        val p = e.player?:return
+
+        //Boats and minecarts stay allowed because they are for travelling.
+        if (e.entityType != EntityType.ARMOR_STAND && e.entityType != EntityType.END_CRYSTAL)return
+
+        if (!(getCurrentRegion(e.entity.location)?.canEditBlock(p)?:p.isOp)){
+            sendMessage(p,"§7ここに設置することはできません！")
+            e.isCancelled = true
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    fun primeTNT(e: TNTPrimeEvent){
+        if(disableWorld.contains(e.block.world.name))return
+        val igniter = e.primingEntity
+        val p = igniter as? Player ?: (igniter as? Projectile)?.shooter as? Player ?: return
+
+        if (!(getCurrentRegion(e.block.location)?.canEditBlock(p)?:p.isOp)){
+            sendMessage(p,"§7このブロックを触ることはできません！")
+            e.isCancelled = true
+        }
     }
 
     internal fun getCurrentRegion(loc:Location):Region?{

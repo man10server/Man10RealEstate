@@ -1,6 +1,8 @@
 package red.man10.realestate.region
 
+import com.destroystokyo.paper.MaterialTags
 import org.bukkit.Material
+import org.bukkit.Tag
 import org.bukkit.block.Block
 import org.bukkit.block.TileState
 import org.bukkit.block.data.Openable
@@ -91,6 +93,10 @@ object BlockMaterialUtils {
         if(block.state is TileState)return true//チェストやかまど等の内部値を持つもの
         if(data is Openable)return true//ドアなどの開けられるもの. 上のリストでも良いが一応こっち
 
+        if(Tag.FLOWER_POTS.isTagged(block.type))return true//each filled pot is its own material
+        if(Tag.CAULDRONS.isTagged(block.type))return true//so is each filled cauldron
+        if(Tag.CANDLES.isTagged(block.type)||Tag.CANDLE_CAKES.isTagged(block.type))return true
+
         //上でカバーできないもの
         if(listOf(
                 Material.BAMBOO_BUTTON,
@@ -118,12 +124,12 @@ object BlockMaterialUtils {
                 Material.LOOM,
                 Material.COMPARATOR,
                 Material.NOTE_BLOCK,
-                Material.CAULDRON,
-                Material.FLOWER_POT,
+                Material.COMPOSTER,
+                Material.RESPAWN_ANCHOR,
                 Material.DRAGON_EGG,
                 Material.LEVER,
                 Material.REPEATER,
-                Material.REDSTONE,
+                Material.REDSTONE_WIRE,
                 Material.CAKE,
                 Material.SWEET_BERRY_BUSH,
                 Material.CAVE_VINES,
@@ -136,6 +142,12 @@ object BlockMaterialUtils {
     //Blocks that break when stepped on
     fun isTrampled(type:Material):Boolean{
         return type == Material.FARMLAND || type == Material.TURTLE_EGG
+    }
+
+    //Items that change how a sign looks
+    fun isSignModifier(type:Material):Boolean{
+        return MaterialTags.DYES.isTagged(type) ||
+                type == Material.GLOW_INK_SAC || type == Material.INK_SAC || type == Material.HONEYCOMB
     }
 
     fun getAllowedBlocks(permission: Permission):List<Material>{
