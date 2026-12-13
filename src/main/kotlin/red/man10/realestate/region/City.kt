@@ -4,6 +4,7 @@ import com.google.gson.Gson
 import org.bukkit.Bukkit
 import org.bukkit.Location
 import org.bukkit.Server
+import red.man10.man10bank.BankTransactionResult
 import red.man10.realestate.Plugin
 import red.man10.realestate.util.Logger
 import red.man10.realestate.util.Utility
@@ -11,6 +12,7 @@ import java.io.File
 import java.io.FileReader
 import java.io.FileWriter
 import java.io.IOException
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 class City constructor(val cityId:String){
@@ -128,8 +130,8 @@ class City constructor(val cityId:String){
                         "Man10RealEstate Tax","税金の支払い")
                 if (!result.success){
                     val reason = "${result.errorMessage}(status=${result.httpStatus})"
-                    //409は残高不足→滞納(WARN)。それ以外(Bank障害等)はERRORにして日次リトライ対象にする
-                    if (result.httpStatus != 409){
+                    //残高不足→滞納(WARN)。それ以外(Bank障害等)はERRORにして日次リトライ対象にする
+                    if (!isInsufficientBalance(rg.ownerUUID!!,amount,result)){
                         Logger.logger(rg.ownerUUID!!,"税金の支払いエラー(リトライ対象) 理由:$reason",rg.id)
                         rg.taxStatus = Region.TaxStatus.ERROR
                         rg.asyncSave()
@@ -167,8 +169,8 @@ class City constructor(val cityId:String){
                         "Man10RealEstate Tax","税金の支払い(延滞)")
                 if (!result.success){
                     val reason = "${result.errorMessage}(status=${result.httpStatus})"
-                    //409は残高不足→初期化(没収)。それ以外(Bank障害等)はWARN_ERRORにして日次リトライ対象にする
-                    if (result.httpStatus != 409){
+                    //残高不足→初期化(没収)。それ以外(Bank障害等)はWARN_ERRORにして日次リトライ対象にする
+                    if (!isInsufficientBalance(rg.ownerUUID!!,amount,result)){
                         Logger.logger(rg.ownerUUID!!,"滞納税金の支払いエラー(リトライ対象) 理由:$reason",rg.id)
                         rg.taxStatus = Region.TaxStatus.WARN_ERROR
                         rg.asyncSave()
@@ -184,6 +186,11 @@ class City constructor(val cityId:String){
                 continue
             }
 
+        }
+
+        //The bank also answers 409 when it blocks withdrawals for an overdue loan, so check the balance itself.
+        private fun isInsufficientBalance(uuid: UUID,amount: Double,result: BankTransactionResult):Boolean{
+            return result.httpStatus == 409 && Plugin.bank.getBalance(uuid) < amount
         }
 
         //税額を取得 ペナルティなども考慮済みの額
