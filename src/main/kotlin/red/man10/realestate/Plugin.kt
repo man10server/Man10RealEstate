@@ -18,6 +18,7 @@ import java.time.DayOfWeek
 import java.time.LocalDateTime
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 
 class Plugin : JavaPlugin(), Listener {
@@ -49,6 +50,25 @@ class Plugin : JavaPlugin(), Listener {
 
         var supportedProxy = false
         var otherMREServers = listOf<String>()
+
+        private const val LOAD_RETRY_SECONDS = 30L
+        private val isLoadRetryScheduled = AtomicBoolean(false)
+
+        fun loadRegions(){
+            Region.asyncLoad()
+            User.asyncLoad()
+        }
+
+        //The data loaded before stays in use until a load succeeds.
+        fun scheduleLoadRetry(target: String){
+            if (!plugin.isEnabled)return
+            if (!isLoadRetryScheduled.compareAndSet(false,true))return
+            plugin.logger.severe("Failed to load $target. Retrying in $LOAD_RETRY_SECONDS seconds.")
+            Bukkit.getScheduler().runTaskLater(plugin, Runnable {
+                isLoadRetryScheduled.set(false)
+                loadRegions()
+            }, LOAD_RETRY_SECONDS*20)
+        }
     }
 
     override fun onEnable() { // Plugin startup logic
@@ -87,8 +107,7 @@ class Plugin : JavaPlugin(), Listener {
         Logger.logger("プラグイン起動")
 
         City.asyncLoad()
-        Region.asyncLoad()
-        User.asyncLoad()
+        loadRegions()
 
 
         runDailyTask()
