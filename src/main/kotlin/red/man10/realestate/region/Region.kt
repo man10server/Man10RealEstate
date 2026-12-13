@@ -28,7 +28,7 @@ class Region {
         val gson = Gson()
         var finishLoading=AtomicBoolean(false)
 
-        //Gateway errors and timeouts, where the bank may still have processed the request
+        //中継エラーと時間切れ。Bank側では処理が済んでいる可能性がある
         private val UNKNOWN_OUTCOME_STATUSES = setOf(408,502,503,504)
 
         fun formatStatus(status: Status):String{
@@ -302,7 +302,7 @@ class Region {
     }
 
     /**
-     * Pays the seller. When the bank rejects the deposit, refunds the buyer and returns false.
+     * 売り主に代金を入金する。入金できなかった場合は、買い主に返金してfalseを返す
      */
     private fun paySeller(seller: UUID,buyer: Player,amount: Double):Boolean{
         val result = Plugin.bank.tryDeposit(seller,amount,"Man10RealEstate RegionProfit","土地の売上")
@@ -310,7 +310,7 @@ class Region {
 
         val reason = "${result.errorMessage}(status=${result.httpStatus})"
 
-        //The deposit may have gone through, so a refund here could pay out twice.
+        //入金が済んでいる可能性があるので返金しない(返金すると、売り主と買い主の両方に払うことになる)
         if (result.httpStatus == null || result.httpStatus in UNKNOWN_OUTCOME_STATUSES){
             Logger.logger(seller,"土地の売上の入金結果が不明(要確認) 金額:$amount 理由:$reason",id)
             return true

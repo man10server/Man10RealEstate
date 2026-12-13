@@ -47,7 +47,7 @@ object Command:CommandExecutor {
 
     private data class PendingPurchase(val regionId:Int,val price:Double)
 
-    //The owner is kept because a request is void once the region changes hands.
+    //土地のオーナーが変わったら依頼を無効にするため、依頼した時点のオーナーも持つ
     private data class PendingRequest(val regionId:Int,val ownerUUID:UUID?)
 
     override fun onCommand(sender: CommandSender, command: Command, label: String, args: Array<out String>): Boolean {
@@ -327,9 +327,9 @@ object Command:CommandExecutor {
                     val request = ownerConfirmKey[sender.uniqueId]?:return false
                     val rg = Region.regionMap[request.regionId]?:return false
 
-                    //Purchases run on this thread too, so the owner cannot change in between.
+                    //購入処理も同じスレッドで動くので、確認してから譲渡するまでの間にオーナーは変わらない
                     async.execute {
-                        //already accepted by a double click
+                        //連続でクリックされ、1回目で承認済み
                         if (ownerConfirmKey[sender.uniqueId] !== request)return@execute
 
                         if (rg.ownerUUID != request.ownerUUID){
