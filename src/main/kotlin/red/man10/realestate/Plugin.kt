@@ -101,7 +101,7 @@ class Plugin : JavaPlugin(), Listener {
 
     override fun onDisable() { // Plugin shutdown logic
         stopSignal.countDown()
-        //Let the charge in progress finish while the bank is still loaded.
+        //Man10Bankが停止する前に、徴収中の1件が終わるのを待つ
         if (::dailyThread.isInitialized)dailyThread.join(TimeUnit.SECONDS.toMillis(10))
         Logger.logger("プラグイン終了")
         async.shutdown()
