@@ -49,8 +49,9 @@ open class MenuFramework(val p:Player,private val menuSize: Int, private val tit
 
         fun push(p:Player,menu: MenuFramework){
             val stack = menuStack[p.uniqueId]?: Stack()
+            //The same kind of menu again is another page or a refresh, so it takes the place of the old one.
             if (stack.isNotEmpty() && menu::class == stack.peek()::class){
-                return
+                stack.pop()
             }
             stack.push(menu)
             menuStack[p.uniqueId] = stack
@@ -164,13 +165,18 @@ open class MenuFramework(val p:Player,private val menuSize: Int, private val tit
             }
 
             fun get(item:ItemStack): Button?{
+                return buttonMap[getKey(item)?:return null]
+            }
+
+            fun remove(item:ItemStack){
+                buttonMap.remove(getKey(item)?:return)
+            }
+
+            private fun getKey(item:ItemStack):String?{
 
                 if (!item.hasItemMeta())return null
 
-                val meta = item.itemMeta
-                val key = meta.persistentDataContainer[BUTTON_KEY, PersistentDataType.STRING]?:return null
-
-                return buttonMap[key]
+                return item.itemMeta.persistentDataContainer[BUTTON_KEY, PersistentDataType.STRING]
             }
 
             fun isButton(item:ItemStack):Boolean{
@@ -325,6 +331,9 @@ open class MenuFramework(val p:Player,private val menuSize: Int, private val tit
         fun closeEvent(e:InventoryCloseEvent){
 
             if (e.player !is Player)return
+
+            //Menus are built again each time they open, so the buttons of a closed one are never used again.
+            e.inventory.contents.forEach { item -> item?.let { Button.remove(it) } }
 
             val menu = peek(e.player as Player) ?:return
 
