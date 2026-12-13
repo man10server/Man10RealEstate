@@ -32,7 +32,6 @@ import red.man10.realestate.Plugin.Companion.WAND_NAME
 import red.man10.realestate.Plugin.Companion.disableWorld
 import red.man10.realestate.Plugin.Companion.serverName
 import red.man10.realestate.mreEvent.MREInteractEvent
-import red.man10.realestate.region.user.Permission
 import red.man10.realestate.util.Utility
 import red.man10.realestate.util.Utility.sendMessage
 
@@ -330,13 +329,13 @@ object Event :Listener{
                 mreInteractEvent.isCancelled=true
             }
         }
-        else if (BlockMaterialUtils.getAllowedBlocks(Permission.DOOR).contains(block.type)){
+        else if (BlockMaterialUtils.isDoor(block.type)){
 
             if(!(region?.canUseDoor(p)?:p.isOp)) {
                 mreInteractEvent.isCancelled=true
             }
         }
-        else if (BlockMaterialUtils.getAllowedBlocks(Permission.INVENTORY).contains(e.clickedBlock!!.type)){
+        else if (BlockMaterialUtils.isContainer(block.type)){
             if (!(region?.canOpenContainer(p)?:p.isOp)){
                 mreInteractEvent.isCancelled=true
             }
