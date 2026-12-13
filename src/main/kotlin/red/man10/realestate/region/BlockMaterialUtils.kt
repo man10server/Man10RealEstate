@@ -64,7 +64,7 @@ object BlockMaterialUtils {
             Material.BELL
     )
 
-    //Blocks a visitor can use without changing them. Covers what isInteractive() does not.
+    //作業台やボタンなど、使っても土地に変化が残らないブロック。FREEの土地では誰でも使える
     fun isWorkstation(type:Material):Boolean{
         return workstations.contains(type) || Tag.BUTTONS.isTagged(type)
     }
@@ -76,8 +76,8 @@ object BlockMaterialUtils {
         if(block.state is TileState)return true//チェストやかまど等の内部値を持つもの
         if(data is Openable)return true//ドアなどの開けられるもの. 上のリストでも良いが一応こっち
 
-        if(Tag.FLOWER_POTS.isTagged(block.type))return true//each filled pot is its own material
-        if(Tag.CAULDRONS.isTagged(block.type))return true//so is each filled cauldron
+        if(Tag.FLOWER_POTS.isTagged(block.type))return true//植木鉢は、植えた花ごとに別のMaterialになる
+        if(Tag.CAULDRONS.isTagged(block.type))return true//大釜も、中身ごとに別のMaterialになる
         if(Tag.CANDLES.isTagged(block.type)||Tag.CANDLE_CAKES.isTagged(block.type))return true
 
         //上でカバーできないもの
@@ -98,12 +98,12 @@ object BlockMaterialUtils {
         return false
     }
 
-    //Blocks that break when stepped on
+    //踏むと壊れるブロック
     fun isTrampled(type:Material):Boolean{
         return type == Material.FARMLAND || type == Material.TURTLE_EGG
     }
 
-    //Items that change how a sign looks
+    //看板の見た目を変えるアイテム
     fun isSignModifier(type:Material):Boolean{
         return MaterialTags.DYES.isTagged(type) ||
                 type == Material.GLOW_INK_SAC || type == Material.INK_SAC || type == Material.HONEYCOMB

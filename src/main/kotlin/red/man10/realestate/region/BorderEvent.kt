@@ -17,13 +17,14 @@ import org.bukkit.event.entity.EntityExplodeEvent
 import red.man10.realestate.Plugin.Companion.disableWorld
 
 /**
- * Keeps what happens inside a region from changing blocks outside of it.
- * Neighboring regions of the same owner count as one.
+ * 土地の中で起きた爆発・ピストン・液体・ディスペンサーの影響が、土地の外に及ばないようにする
+ * 隣り合う土地でも、オーナーが同じなら1つの土地として扱う
  */
 object BorderEvent :Listener{
 
+    //locが、fromから見て外側(別のオーナーの土地、または土地の外)かどうか。fromがnullなら土地の外から見た場合
     private fun isOutside(from: Region?,loc: Location):Boolean{
-        //cheaper than searching all regions, and the usual case
+        //ほとんどはここで終わるので、全ての土地を検索するより先に調べる
         if (from != null && from.isInRegion(loc))return false
 
         val to = Event.getCurrentRegion(loc)
@@ -31,7 +32,7 @@ object BorderEvent :Listener{
         return from?.ownerUUID == null || from.ownerUUID != to?.ownerUUID
     }
 
-    //The origin is where the explosive was placed, so TNT shot over the border does not count as the neighbor's.
+    //originは爆発物が置かれた場所。境界の外に飛ばしたTNTも、飛ばした側の土地の爆発として扱う
     private fun removeOutsideBlocks(origin: Location,blocks: MutableList<Block>){
         val from = Event.getCurrentRegion(origin)
         blocks.removeIf { isOutside(from,it.location) }
@@ -73,12 +74,12 @@ object BorderEvent :Listener{
     fun liquidFlow(e: BlockFromToEvent){
         if(disableWorld.contains(e.block.world.name))return
 
-        //Liquids outside of regions are part of the map and may flow in.
+        //土地の外にある水や溶岩は地形の一部なので、土地に流れ込んでもよい
         val from = Event.getCurrentRegion(e.block.location)?:return
         if (isOutside(from,e.toBlock.location))e.isCancelled = true
     }
 
-    //A dispenser on the border could place liquids or TNT next door. Droppers only drop items.
+    //境界に置いたディスペンサーは、隣に液体やTNTを出せてしまう。ドロッパーはアイテムを落とすだけなので対象外
     @EventHandler(priority = EventPriority.LOWEST)
     fun dispense(e: BlockDispenseEvent){
         if (e.block.type != Material.DISPENSER)return

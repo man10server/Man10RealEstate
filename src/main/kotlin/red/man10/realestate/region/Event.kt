@@ -191,7 +191,7 @@ object Event :Listener{
 
         val lines = sign.lines
 
-        //Signs that lost their color in the editor still work, and updateSign() restores them.
+        //編集で色が消えた看板も読めるようにする。色はupdateSign()で元に戻る
         val id = lines[0].replace("§e","").replace("ID:","").toIntOrNull()?:return
 
         val rg = Region.regionMap[id]?:return
@@ -323,34 +323,19 @@ object Event :Listener{
 
 
         val region=getCurrentRegion(block.location)
-        val mreInteractEvent=MREInteractEvent(e,false,region)
 
-        if (e.action==Action.PHYSICAL){
-            //Stepping only matters where it destroys the block. Pressure plates and tripwires stay usable.
-            if (BlockMaterialUtils.isTrampled(block.type)&&!(region?.canEditBlock(p)?:p.isOp)){
-                mreInteractEvent.isCancelled=true
-            }
-        }
-        else if (BlockMaterialUtils.isDoor(block.type)){
-
-            if(!(region?.canUseDoor(p)?:p.isOp)) {
-                mreInteractEvent.isCancelled=true
-            }
-        }
-        else if (BlockMaterialUtils.isContainer(block.type)){
-            if (!(region?.canOpenContainer(p)?:p.isOp)){
-                mreInteractEvent.isCancelled=true
-            }
-        }
-        else if(BlockMaterialUtils.isWorkstation(block.type)){
-            if (!(region?.canUseWorkstation(p)?:p.isOp)){
-                mreInteractEvent.isCancelled=true
-            }
-        }
-        else if(BlockMaterialUtils.isInteractive(block)&&!(region?.canInteract(p)?:p.isOp)){
-            mreInteractEvent.isCancelled=true
+        //土地の外では、OPだけが触れる
+        val canTouch = when{
+            //踏んだ時は、壊れるブロックだけを保護する。感圧板やトリップワイヤーは誰でも使える
+            e.action==Action.PHYSICAL -> !BlockMaterialUtils.isTrampled(block.type)||(region?.canEditBlock(p)?:p.isOp)
+            BlockMaterialUtils.isDoor(block.type) -> region?.canUseDoor(p)?:p.isOp
+            BlockMaterialUtils.isContainer(block.type) -> region?.canOpenContainer(p)?:p.isOp
+            BlockMaterialUtils.isWorkstation(block.type) -> region?.canUseWorkstation(p)?:p.isOp
+            BlockMaterialUtils.isInteractive(block) -> region?.canInteract(p)?:p.isOp
+            else -> true
         }
 
+        val mreInteractEvent=MREInteractEvent(e,!canTouch,region)
         Bukkit.getPluginManager().callEvent(mreInteractEvent)
         if(mreInteractEvent.isCancelled){
             sendMessage(p,"§7このブロックを触ることはできません！")
@@ -384,13 +369,13 @@ object Event :Listener{
         if(disableWorld.contains(e.player.world.name))return
         if (e.cause != PlayerOpenSignEvent.Cause.INTERACT)return
 
-        //Saving the editor strips the color codes a region sign is recognized by.
+        //編集画面で保存すると色が消え、土地の看板だと判別できなくなる
         if (e.sign.lines[0].startsWith("§eID:")){
             e.isCancelled = true
             return
         }
 
-        //no message, because clicking a sign to read it is normal
+        //看板を読むためにクリックすることもあるので、メッセージは出さない
         if (!(getCurrentRegion(e.sign.location)?.canEditBlock(e.player)?:e.player.isOp)){
             e.isCancelled = true
         }
@@ -453,10 +438,10 @@ object Event :Listener{
     fun breakEntity(e:EntityDamageByEntityEvent){
         if(disableWorld.contains(e.damager.world.name))return
 
-        //The causing entity is the player for arrows, potions and TNT as well.
+        //causingEntityを見れば、矢・ポーション・TNTで攻撃した場合もプレイヤーが分かる
         val p = e.damageSource.causingEntity as? Player ?: e.damager as? Player ?: return
 
-        //hurting yourself, e.g. with an ender pearl
+        //エンダーパールなどで自分がダメージを受けた場合
         if (p == e.entity)return
 
         if (!(getCurrentRegion(e.entity.location)?.canEditBlock(p)?:p.isOp)){
@@ -486,7 +471,7 @@ object Event :Listener{
 
         if (p !is Player)return
 
-        //The player may stand outside the region the block is in.
+        //プレイヤーが土地の外に立っていることもあるので、ブロックの位置で判定する
         if (!(getCurrentRegion(e.block.location)?.canEditBlock(p)?:p.isOp)){
             sendMessage(p,"§7このブロックを触ることはできません！")
             e.isCancelled = true
@@ -510,7 +495,7 @@ object Event :Listener{
         if(disableWorld.contains(e.block.world.name))return
         val p = e.player?:return
 
-        //Boats and minecarts stay allowed because they are for travelling.
+        //ボートとトロッコは移動に使うので、どこでも置ける
         if (e.entityType != EntityType.ARMOR_STAND && e.entityType != EntityType.END_CRYSTAL)return
 
         if (!(getCurrentRegion(e.entity.location)?.canEditBlock(p)?:p.isOp)){
