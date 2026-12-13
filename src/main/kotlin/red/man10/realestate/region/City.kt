@@ -115,7 +115,7 @@ class City constructor(val cityId:String){
         }
 
         //指定ステータスかつオーナーがいる、このサーバーの土地(他サーバーの土地はそのサーバーが徴収する)
-        private fun taxableRegions(targetStatus: Region.TaxStatus): List<Region>{
+        fun taxableRegions(targetStatus: Region.TaxStatus): List<Region>{
             return Region.regionMap.values.filter { rg ->
                 rg.taxStatus == targetStatus && rg.ownerUUID != null && rg.server == Plugin.serverName
             }
@@ -126,10 +126,12 @@ class City constructor(val cityId:String){
 
             Bukkit.getLogger().warning("税金の支払いを行います")
 
-            rgList.forEach { chargeSafely(it,::chargeTax) }
+            rgList.forEach { payTax(it) }
 
             Bukkit.getLogger().warning("税金の支払い完了")
         }
+
+        fun payTax(rg: Region) = chargeSafely(rg,::chargeTax)
 
         fun payTaxFromWarnRegion(targetStatus: Region.TaxStatus = Region.TaxStatus.WARN){
             val rgList = taxableRegions(targetStatus)

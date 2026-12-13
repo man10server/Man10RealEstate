@@ -54,6 +54,7 @@ class Plugin : JavaPlugin(), Listener {
     }
 
     private val stopSignal = CountDownLatch(1)
+    private lateinit var dailyThread: Thread
 
     override fun onEnable() { // Plugin startup logic
         if (supportedProxy()){
@@ -100,6 +101,8 @@ class Plugin : JavaPlugin(), Listener {
 
     override fun onDisable() { // Plugin shutdown logic
         stopSignal.countDown()
+        //Let the charge in progress finish while the bank is still loaded.
+        if (::dailyThread.isInitialized)dailyThread.join(TimeUnit.SECONDS.toMillis(10))
         Logger.logger("プラグイン終了")
         async.shutdown()
     }
@@ -143,7 +146,7 @@ class Plugin : JavaPlugin(), Listener {
 
     private fun runDailyTask(){
 
-        Thread{
+        dailyThread = Thread{
 
             var lastDay = LocalDateTime.now()
             var lastMonth = LocalDateTime.now()
@@ -186,12 +189,16 @@ class Plugin : JavaPlugin(), Listener {
                     Logger.logger("月の変更を検知")
                     lastMonth = LocalDateTime.now()
                     payRent(0)
+                }
 
-                    if (payTax){City.payTax()}
-
+                try {
+                    MonthlyTax.collectIfDue(payTax){ stopSignal.count == 0L }
+                }catch (e:Exception){
+                    logger.log(Level.SEVERE,"Failed to collect the monthly tax",e)
                 }
             }
-        }.start()
+        }
+        dailyThread.start()
 
     }
 
