@@ -340,6 +340,11 @@ object Event :Listener{
                 mreInteractEvent.isCancelled=true
             }
         }
+        else if(BlockMaterialUtils.isWorkstation(block.type)){
+            if (!(region?.canUseWorkstation(p)?:p.isOp)){
+                mreInteractEvent.isCancelled=true
+            }
+        }
         else if(BlockMaterialUtils.isInteractive(block)&&!(region?.canInteract(p)?:p.isOp)){
             mreInteractEvent.isCancelled=true
         }

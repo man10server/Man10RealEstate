@@ -48,6 +48,27 @@ object BlockMaterialUtils {
             Material.DECORATED_POT
     )
 
+    private val workstations = setOf(
+            Material.ANVIL,
+            Material.CHIPPED_ANVIL,
+            Material.DAMAGED_ANVIL,
+            Material.CARTOGRAPHY_TABLE,
+            Material.CRAFTING_TABLE,
+            Material.STONECUTTER,
+            Material.FLETCHING_TABLE,
+            Material.SMITHING_TABLE,
+            Material.GRINDSTONE,
+            Material.LOOM,
+            Material.LEVER,
+            Material.ENCHANTING_TABLE,
+            Material.BELL
+    )
+
+    //Blocks a visitor can use without changing them. Covers what isInteractive() does not.
+    fun isWorkstation(type:Material):Boolean{
+        return workstations.contains(type) || Tag.BUTTONS.isTagged(type)
+    }
+
     fun isInteractive(block:Block):Boolean{
 
         val data=block.blockData
@@ -55,29 +76,17 @@ object BlockMaterialUtils {
         if(block.state is TileState)return true//チェストやかまど等の内部値を持つもの
         if(data is Openable)return true//ドアなどの開けられるもの. 上のリストでも良いが一応こっち
 
-        if(Tag.BUTTONS.isTagged(block.type))return true
         if(Tag.FLOWER_POTS.isTagged(block.type))return true//each filled pot is its own material
         if(Tag.CAULDRONS.isTagged(block.type))return true//so is each filled cauldron
         if(Tag.CANDLES.isTagged(block.type)||Tag.CANDLE_CAKES.isTagged(block.type))return true
 
         //上でカバーできないもの
         if(listOf(
-                Material.ANVIL,
-                Material.CHIPPED_ANVIL,
-                Material.DAMAGED_ANVIL,
-                Material.CARTOGRAPHY_TABLE,
-                Material.CRAFTING_TABLE,
-                Material.STONECUTTER,
-                Material.FLETCHING_TABLE,
-                Material.SMITHING_TABLE,
-                Material.GRINDSTONE,
-                Material.LOOM,
                 Material.COMPARATOR,
                 Material.NOTE_BLOCK,
                 Material.COMPOSTER,
                 Material.RESPAWN_ANCHOR,
                 Material.DRAGON_EGG,
-                Material.LEVER,
                 Material.REPEATER,
                 Material.REDSTONE_WIRE,
                 Material.CAKE,
