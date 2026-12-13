@@ -41,11 +41,14 @@ object Command:CommandExecutor {
 
     private val userConfirm = ConcurrentHashMap<UUID,Int>()
     private val buyConfirmKey = HashMap<UUID, PendingPurchase>()
-    private val ownerConfirmKey = HashMap<UUID,Int>()
+    private val ownerConfirmKey = ConcurrentHashMap<UUID,PendingRequest>()
 
     private var isRunning=AtomicBoolean(false)
 
     private data class PendingPurchase(val regionId:Int,val price:Double)
+
+    //The owner is kept because a request is void once the region changes hands.
+    private data class PendingRequest(val regionId:Int,val ownerUUID:UUID?)
 
     override fun onCommand(sender: CommandSender, command: Command, label: String, args: Array<out String>): Boolean {
 
@@ -309,7 +312,7 @@ object Command:CommandExecutor {
                     sendMessage(p,"§a§l税額:${City.getTax(id)}円")
                     p.sendMessage(text(prefix).append(text("§b§l§n[変更を受け入れる]").clickEvent(ClickEvent.runCommand("/mre acceptowner"))))
 
-                    ownerConfirmKey[p.uniqueId] = id
+                    ownerConfirmKey[p.uniqueId] = PendingRequest(id,rg.ownerUUID)
 
                     return true
 
@@ -318,22 +321,39 @@ object Command:CommandExecutor {
                 "acceptowner" ->{
                     if (!hasPermission(sender, USER))return false
 
-                    val id = ownerConfirmKey[sender.uniqueId]?:return false
-                    val rg = Region.regionMap[id]?:return false
+                    val request = ownerConfirmKey[sender.uniqueId]?:return false
+                    val rg = Region.regionMap[request.regionId]?:return false
 
-                    if(!rg.canOwn(sender))return false
+                    //Purchases run on this thread too, so the owner cannot change in between.
+                    async.execute {
+                        //already accepted by a double click
+                        if (ownerConfirmKey[sender.uniqueId] !== request)return@execute
 
-                    if (rg.ownerUUID!=null){
-                        val oldOwner = Bukkit.getPlayer(rg.ownerUUID!!)
-                        oldOwner?.let { sendMessage(it,"承認されました") }
+                        if (rg.ownerUUID != request.ownerUUID){
+                            ownerConfirmKey.remove(sender.uniqueId)
+                            sendMessage(sender,"§c§l依頼の後に土地のオーナーが変わったため、この依頼は無効です")
+                            return@execute
+                        }
+
+                        if (rg.taxStatus == Region.TaxStatus.WARN || rg.taxStatus == Region.TaxStatus.WARN_ERROR){
+                            sendMessage(sender,"§c§l税金滞納中はオーナーの譲渡はできません")
+                            return@execute
+                        }
+
+                        if(!rg.canOwn(sender))return@execute
+
+                        if (rg.ownerUUID!=null){
+                            val oldOwner = Bukkit.getPlayer(rg.ownerUUID!!)
+                            oldOwner?.let { sendMessage(it,"承認されました") }
+                        }
+
+                        sendMessage(sender,"土地のオーナーになりました")
+
+                        ownerConfirmKey.remove(sender.uniqueId)
+
+                        rg.setOwner(sender)
+                        rg.asyncSave()
                     }
-
-                    sendMessage(sender,"土地のオーナーになりました")
-
-                    ownerConfirmKey.remove(sender.uniqueId)
-
-                    rg.setOwner(sender)
-                    rg.asyncSave()
 
                 }
 
