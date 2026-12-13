@@ -4,7 +4,6 @@ import com.google.gson.Gson
 import org.bukkit.Bukkit
 import org.bukkit.Location
 import org.bukkit.entity.Player
-import red.man10.man10bank.Bank
 import red.man10.realestate.Command
 import red.man10.realestate.Plugin
 import red.man10.realestate.region.user.Permission
@@ -14,10 +13,7 @@ import red.man10.realestate.util.MySQLManager
 import red.man10.realestate.util.Utility
 import java.lang.Exception
 import java.util.*
-import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 
 class Region {
@@ -27,9 +23,6 @@ class Region {
         val regionMap = ConcurrentHashMap<Int, Region>()
         val gson = Gson()
         var finishLoading=AtomicBoolean(false)
-
-        //中継エラーと時間切れ。Bank側では処理が済んでいる可能性がある
-        private val UNKNOWN_OUTCOME_STATUSES = setOf(408,502,503,504)
 
         fun formatStatus(status: Status):String{
             return when(status){
@@ -278,9 +271,11 @@ class Region {
 
         if(!canOwn(p))return
 
+        //入金が必要なのは、売り主がいて有料の土地だけ
         val seller = ownerUUID.takeIf { confirmedPrice > 0.0 }
 
-        if (seller != null && !isBankAvailable(seller)){
+        //買い主から引き落とす前に、Bankに接続できるか確かめる
+        if (seller != null && Plugin.bank.getBalanceOrNull(seller) == null){
             Utility.sendMessage(p, "§c§l銀行に接続できないため購入できません。時間をおいてお試しください")
             return
         }
@@ -311,8 +306,8 @@ class Region {
         val reason = "${result.errorMessage}(status=${result.httpStatus})"
 
         //入金が済んでいる可能性があるので返金しない(返金すると、売り主と買い主の両方に払うことになる)
-        if (result.httpStatus == null || result.httpStatus in UNKNOWN_OUTCOME_STATUSES){
-            Logger.logger(seller,"土地の売上の入金結果が不明(要確認) 金額:$amount 理由:$reason",id)
+        if (result.indeterminate){
+            Logger.logger(seller,"土地の売上の入金結果が不明(要確認) 金額:$amount requestId:${result.requestId} 理由:$reason",id)
             return true
         }
 
@@ -325,23 +320,6 @@ class Region {
         }
         return false
     }
-
-    //getBalance() returns 0 on errors, so only the callback version tells whether the bank answered.
-    //The callback runs on the main thread, so never call this from there.
-    private fun isBankAvailable(uuid: UUID):Boolean{
-        val answered = CompletableFuture<Boolean>()
-        Plugin.bank.asyncGetBalance(uuid,object : Bank.ResultTransaction{
-            override fun onResult(resultCode: Int, newBalance: Double) {
-                answered.complete(resultCode == 0)
-            }
-        })
-        return try {
-            answered.get(10,TimeUnit.SECONDS)
-        }catch (e:TimeoutException){
-            false
-        }
-    }
-
 
     fun initialize(status: Status = Status.ON_SALE, default: Double? = null,tax:Double=0.0){
         val city = City.where(teleport)?:return
