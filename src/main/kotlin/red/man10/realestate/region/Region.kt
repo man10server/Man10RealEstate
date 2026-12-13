@@ -285,14 +285,15 @@ class Region {
     }
 
 
-    fun initialize(status: Status = Status.ON_SALE, default: Double? = null,tax:Double=0.0){
+    //Settings that belong to the land (tax, default price, teleport) stay as they are.
+    fun initialize(status: Status = Status.ON_SALE, default: Double? = null){
         val city = City.where(teleport)?:return
         ownerUUID = null
         ownerName = null
-        price = default?:city.data.defaultPrice
+        price = default?:data.defaultPrice.takeIf { it > 0.0 }?:city.data.defaultPrice
         this.status = status
         this.taxStatus = TaxStatus.SUCCESS
-        this.data = RegionData(false,0.0,tax, city.cityId)
+        this.data = data.copy(city = city.cityId)
         User.asyncDeleteAllRegionUser(id)
         asyncSave()
     }

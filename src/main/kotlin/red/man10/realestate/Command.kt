@@ -553,7 +553,7 @@ object Command:CommandExecutor {
                         return false
                     }
 
-                    rg.initialize(tax = rg.data.tax)
+                    rg.initialize()
 
                     sendMessage(sender,"§c§l手放しました")
                 }
@@ -1313,6 +1313,7 @@ object Command:CommandExecutor {
                             val rg = Region.regionMap[id] ?: return false
                             rg.data.defaultPrice = price
                             rg.asyncSave()
+                            sendMessage(sender,"§a§l設定完了！")
                         }
                         else{
                             if(isRunning.get()){
