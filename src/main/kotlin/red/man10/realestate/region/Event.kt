@@ -1,5 +1,6 @@
 package red.man10.realestate.region
 
+import io.papermc.paper.event.player.PlayerOpenSignEvent
 import net.kyori.adventure.text.Component.text
 import org.bukkit.Bukkit
 import org.bukkit.Location
@@ -190,7 +191,8 @@ object Event :Listener{
 
         val lines = sign.lines
 
-        val id = lines[0].replace("§eID:","").toIntOrNull()?:return
+        //Signs that lost their color in the editor still work, and updateSign() restores them.
+        val id = lines[0].replace("§e","").replace("ID:","").toIntOrNull()?:return
 
         val rg = Region.regionMap[id]?:return
 
@@ -375,6 +377,23 @@ object Event :Listener{
             e.isCancelled = true
         }
 
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    fun openSign(e:PlayerOpenSignEvent){
+        if(disableWorld.contains(e.player.world.name))return
+        if (e.cause != PlayerOpenSignEvent.Cause.INTERACT)return
+
+        //Saving the editor strips the color codes a region sign is recognized by.
+        if (e.sign.lines[0].startsWith("§eID:")){
+            e.isCancelled = true
+            return
+        }
+
+        //no message, because clicking a sign to read it is normal
+        if (!(getCurrentRegion(e.sign.location)?.canEditBlock(e.player)?:e.player.isOp)){
+            e.isCancelled = true
+        }
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
