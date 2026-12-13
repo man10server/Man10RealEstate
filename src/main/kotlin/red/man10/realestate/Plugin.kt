@@ -17,6 +17,7 @@ import red.man10.realestate.util.MySQLManager
 import java.time.DayOfWeek
 import java.time.LocalDateTime
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 
 class Plugin : JavaPlugin(), Listener {
@@ -96,6 +97,9 @@ class Plugin : JavaPlugin(), Listener {
     override fun onDisable() { // Plugin shutdown logic
         Logger.logger("プラグイン終了")
         async.shutdown()
+        //Running tasks may still queue their saves.
+        async.awaitTermination(5,TimeUnit.SECONDS)
+        MySQLManager.stopQueue(this,10)
     }
 
 
