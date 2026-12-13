@@ -224,7 +224,9 @@ class City constructor(val cityId:String){
 
         //The bank also answers 409 when it blocks withdrawals for an overdue loan, so check the balance itself.
         private fun isInsufficientBalance(uuid: UUID,amount: Double,result: BankTransactionResult):Boolean{
-            return result.httpStatus == 409 && Plugin.bank.getBalance(uuid) < amount
+            if (result.httpStatus != 409)return false
+            val balance = Plugin.bank.getBalanceOrNull(uuid)?:return false
+            return balance < amount
         }
 
         //税額を取得 ペナルティなども考慮済みの額
