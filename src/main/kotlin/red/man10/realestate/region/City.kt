@@ -133,12 +133,14 @@ class City constructor(val cityId:String){
 
         fun payTax(rg: Region) = chargeSafely(rg,::chargeTax)
 
+        fun payOverdueTax(rg: Region) = chargeSafely(rg,::chargeOverdueTax)
+
         fun payTaxFromWarnRegion(targetStatus: Region.TaxStatus = Region.TaxStatus.WARN){
             val rgList = taxableRegions(targetStatus)
 
             Bukkit.getLogger().warning("滞納都市の税金の支払いを行います")
 
-            rgList.forEach { chargeSafely(it,::chargeOverdueTax) }
+            rgList.forEach { payOverdueTax(it) }
         }
 
         //One broken region must not keep the others from being charged.

@@ -157,7 +157,6 @@ class Plugin : JavaPlugin(), Listener {
                 val now = LocalDateTime.now()
                 val isChangeDay = lastDay.dayOfYear != now.dayOfYear
                 val isChangeMonth = lastMonth.month != now.month
-                val isTaxDay = now.dayOfMonth == limitDayOfMonth
 
                 //日変更
                 if (isChangeDay){
@@ -170,12 +169,6 @@ class Plugin : JavaPlugin(), Listener {
                         City.payTax(Region.TaxStatus.ERROR)
                         City.payTaxFromWarnRegion(Region.TaxStatus.WARN_ERROR)
                     }
-                }
-
-                //滞納支払日
-                if (isChangeDay && isTaxDay){
-                    Logger.logger("滞納日を検知")
-                    if (payTax){City.payTaxFromWarnRegion()}
                 }
 
                 //週変更(月曜日)
