@@ -14,6 +14,7 @@ import java.io.FileWriter
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.logging.Level
 
 class City constructor(val cityId:String){
 
@@ -125,35 +126,7 @@ class City constructor(val cityId:String){
 
             Bukkit.getLogger().warning("税金の支払いを行います")
 
-            for (rg in rgList){
-                //payTaxは常に通常税額で徴収(ペナルティ徴収はpayTaxFromWarnRegion)
-                val amount = getTax(rg.id, applyPenalty = false)
-
-                //税額が0の場合は支払い処理を行わない
-                if (amount <= 0.0) continue
-
-                val result = Plugin.bank.tryWithdraw(rg.ownerUUID!!,amount,
-                        "Man10RealEstate Tax","税金の支払い")
-                if (!result.success){
-                    val reason = "${result.errorMessage}(status=${result.httpStatus})"
-                    //残高不足→滞納(WARN)。それ以外(Bank障害等)はERRORにして日次リトライ対象にする
-                    if (!isInsufficientBalance(rg.ownerUUID!!,amount,result)){
-                        Logger.logger(rg.ownerUUID!!,"税金の支払いエラー(リトライ対象) 理由:$reason",rg.id)
-                        rg.taxStatus = Region.TaxStatus.ERROR
-                        rg.asyncSave()
-                        continue
-                    }
-                    Logger.logger(rg.ownerUUID!!,"税金の支払い失敗(残高不足) 理由:$reason",rg.id)
-                    rg.taxStatus = Region.TaxStatus.WARN
-                    rg.asyncSave()
-                    continue
-                }
-                Logger.logger(rg.ownerUUID!!,"税金の支払い成功 税額:$amount 残高:${result.balance}",rg.id)
-                rg.taxStatus = Region.TaxStatus.SUCCESS
-                rg.asyncSave()
-                continue
-
-            }
+            rgList.forEach { chargeSafely(it,::chargeTax) }
 
             Bukkit.getLogger().warning("税金の支払い完了")
         }
@@ -163,34 +136,71 @@ class City constructor(val cityId:String){
 
             Bukkit.getLogger().warning("滞納都市の税金の支払いを行います")
 
-            for (rg in rgList){
-                val amount = getTax(rg.id)
+            rgList.forEach { chargeSafely(it,::chargeOverdueTax) }
+        }
 
-                //税額が0の場合は支払い処理を行わない
-                if (amount <= 0.0) continue
-
-                //ここで支払い失敗したら土地を手放す
-                val result = Plugin.bank.tryWithdraw(rg.ownerUUID!!,amount,
-                        "Man10RealEstate Tax","税金の支払い(延滞)")
-                if (!result.success){
-                    val reason = "${result.errorMessage}(status=${result.httpStatus})"
-                    //残高不足→初期化(没収)。それ以外(Bank障害等)はWARN_ERRORにして日次リトライ対象にする
-                    if (!isInsufficientBalance(rg.ownerUUID!!,amount,result)){
-                        Logger.logger(rg.ownerUUID!!,"滞納税金の支払いエラー(リトライ対象) 理由:$reason",rg.id)
-                        rg.taxStatus = Region.TaxStatus.WARN_ERROR
-                        rg.asyncSave()
-                        continue
-                    }
-                    Logger.logger(rg.ownerUUID!!,"滞納税金の支払い失敗 初期化 理由:$reason",rg.id)
-                    rg.initialize()
-                    continue
-                }
-                Logger.logger(rg.ownerUUID!!,"滞納税金の支払い成功 税額:$amount 残高:${result.balance}",rg.id)
-                rg.taxStatus = Region.TaxStatus.SUCCESS
-                rg.asyncSave()
-                continue
+        //One broken region must not keep the others from being charged.
+        private fun chargeSafely(rg: Region,charge: (Region)->Unit){
+            try {
+                charge(rg)
+            }catch (e:Exception){
+                Plugin.plugin.logger.log(Level.SEVERE,"Failed to charge tax for region ${rg.id}",e)
             }
+        }
 
+        private fun chargeTax(rg: Region){
+            //payTaxは常に通常税額で徴収(ペナルティ徴収はpayTaxFromWarnRegion)
+            val amount = getTax(rg.id, applyPenalty = false)
+
+            //税額が0の場合は支払い処理を行わない
+            if (amount <= 0.0) return
+
+            val result = Plugin.bank.tryWithdraw(rg.ownerUUID!!,amount,
+                    "Man10RealEstate Tax","税金の支払い")
+            if (!result.success){
+                val reason = "${result.errorMessage}(status=${result.httpStatus})"
+                //残高不足→滞納(WARN)。それ以外(Bank障害等)はERRORにして日次リトライ対象にする
+                if (!isInsufficientBalance(rg.ownerUUID!!,amount,result)){
+                    Logger.logger(rg.ownerUUID!!,"税金の支払いエラー(リトライ対象) 理由:$reason",rg.id)
+                    rg.taxStatus = Region.TaxStatus.ERROR
+                    rg.asyncSave()
+                    return
+                }
+                Logger.logger(rg.ownerUUID!!,"税金の支払い失敗(残高不足) 理由:$reason",rg.id)
+                rg.taxStatus = Region.TaxStatus.WARN
+                rg.asyncSave()
+                return
+            }
+            Logger.logger(rg.ownerUUID!!,"税金の支払い成功 税額:$amount 残高:${result.balance}",rg.id)
+            rg.taxStatus = Region.TaxStatus.SUCCESS
+            rg.asyncSave()
+        }
+
+        private fun chargeOverdueTax(rg: Region){
+            val amount = getTax(rg.id)
+
+            //税額が0の場合は支払い処理を行わない
+            if (amount <= 0.0) return
+
+            //ここで支払い失敗したら土地を手放す
+            val result = Plugin.bank.tryWithdraw(rg.ownerUUID!!,amount,
+                    "Man10RealEstate Tax","税金の支払い(延滞)")
+            if (!result.success){
+                val reason = "${result.errorMessage}(status=${result.httpStatus})"
+                //残高不足→初期化(没収)。それ以外(Bank障害等)はWARN_ERRORにして日次リトライ対象にする
+                if (!isInsufficientBalance(rg.ownerUUID!!,amount,result)){
+                    Logger.logger(rg.ownerUUID!!,"滞納税金の支払いエラー(リトライ対象) 理由:$reason",rg.id)
+                    rg.taxStatus = Region.TaxStatus.WARN_ERROR
+                    rg.asyncSave()
+                    return
+                }
+                Logger.logger(rg.ownerUUID!!,"滞納税金の支払い失敗 初期化 理由:$reason",rg.id)
+                rg.initialize()
+                return
+            }
+            Logger.logger(rg.ownerUUID!!,"滞納税金の支払い成功 税額:$amount 残高:${result.balance}",rg.id)
+            rg.taxStatus = Region.TaxStatus.SUCCESS
+            rg.asyncSave()
         }
 
         //The bank also answers 409 when it blocks withdrawals for an overdue loan, so check the balance itself.

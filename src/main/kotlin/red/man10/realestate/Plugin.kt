@@ -17,6 +17,7 @@ import red.man10.realestate.util.MySQLManager
 import java.time.DayOfWeek
 import java.time.LocalDateTime
 import java.util.concurrent.Executors
+import java.util.logging.Level
 
 
 class Plugin : JavaPlugin(), Listener {
@@ -126,7 +127,13 @@ class Plugin : JavaPlugin(), Listener {
     }
 
     private fun payRent(span:Int){
-        Region.regionMap.values.filter { it.span == span && it.server == serverName }.forEach { it.payRent() }
+        Region.regionMap.values.filter { it.span == span && it.server == serverName }.forEach {
+            try {
+                it.payRent()
+            }catch (e:Exception){
+                logger.log(Level.SEVERE,"Failed to charge rent for region ${it.id}",e)
+            }
+        }
     }
 
     private fun runDailyTask(){
