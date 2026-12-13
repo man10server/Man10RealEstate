@@ -66,6 +66,7 @@ class Plugin : JavaPlugin(), Listener {
 
         server.pluginManager.registerEvents(this, this)
         server.pluginManager.registerEvents(Event, this)
+        server.pluginManager.registerEvents(BorderEvent, this)
         server.pluginManager.registerEvents(MenuFramework.MenuListener,this)
 
         getCommand("mre")!!.setExecutor(Command)
