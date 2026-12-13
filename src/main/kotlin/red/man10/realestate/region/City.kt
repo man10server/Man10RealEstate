@@ -137,7 +137,7 @@ class City constructor(val cityId:String){
                         rg.asyncSave()
                         continue
                     }
-                    Logger.logger(rg.ownerUUID!!,"滞納税金の支払い失敗 理由:$reason",rg.id)
+                    Logger.logger(rg.ownerUUID!!,"税金の支払い失敗(残高不足) 理由:$reason",rg.id)
                     rg.taxStatus = Region.TaxStatus.WARN
                     rg.asyncSave()
                     continue
@@ -176,7 +176,7 @@ class City constructor(val cityId:String){
                         rg.asyncSave()
                         continue
                     }
-                    Logger.logger(rg.ownerUUID!!,"税金の支払い失敗 初期化 理由:$reason",rg.id)
+                    Logger.logger(rg.ownerUUID!!,"滞納税金の支払い失敗 初期化 理由:$reason",rg.id)
                     rg.initialize()
                     continue
                 }
