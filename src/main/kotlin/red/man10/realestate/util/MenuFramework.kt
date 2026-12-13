@@ -49,7 +49,7 @@ open class MenuFramework(val p:Player,private val menuSize: Int, private val tit
 
         fun push(p:Player,menu: MenuFramework){
             val stack = menuStack[p.uniqueId]?: Stack()
-            //The same kind of menu again is another page or a refresh, so it takes the place of the old one.
+            //同じ種類のメニューが続くのはページ移動か再表示なので、積み重ねずに入れ替える
             if (stack.isNotEmpty() && menu::class == stack.peek()::class){
                 stack.pop()
             }
@@ -130,7 +130,7 @@ open class MenuFramework(val p:Player,private val menuSize: Int, private val tit
                 pop(p)//ひとつ前のメニューに戻るためにスタックを一個削除
                 pop(p)?.open()
             }
-            //Disconnects, deaths and the like also end the menu. Only moving to another menu keeps it.
+            //切断や死亡などで閉じた場合も履歴を消す。残すのは、自分で閉じた時(前のメニューに戻る)と別のメニューに移る時だけ
             if (e.reason != InventoryCloseEvent.Reason.PLAYER && e.reason != InventoryCloseEvent.Reason.OPEN_NEW){
                 menuStack.remove(e.player.uniqueId)
             }
@@ -332,7 +332,7 @@ open class MenuFramework(val p:Player,private val menuSize: Int, private val tit
 
             if (e.player !is Player)return
 
-            //Menus are built again each time they open, so the buttons of a closed one are never used again.
+            //メニューは開くたびに作り直すので、閉じたメニューのボタンはもう使われない
             e.inventory.contents.forEach { item -> item?.let { Button.remove(it) } }
 
             val menu = peek(e.player as Player) ?:return

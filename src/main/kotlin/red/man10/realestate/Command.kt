@@ -148,7 +148,7 @@ object Command:CommandExecutor {
                     val id = args[1].toIntOrNull()?:return false
 
 
-                    //A bookmark of a deleted region can still be removed.
+                    //削除済みの土地でも、ブックマークの解除はできるようにする
                     if (!Region.regionMap.containsKey(id) && Bookmark.bookmarkMap[sender.uniqueId]?.contains(id) != true){
                         sendMessage(sender,"§c§l指定したIDの土地は存在しません")
                         return true
@@ -1460,7 +1460,7 @@ object Command:CommandExecutor {
         return true
     }
 
-    //Runs a change to many regions or cities on the async thread, one at a time.
+    //複数の土地や都市をまとめて変更する。時間がかかるので非同期で実行し、同時に動くのは1つだけにする
     private fun runBulkChange(sender:CommandSender,change:()->Unit){
 
         if (!isRunning.compareAndSet(false,true)){

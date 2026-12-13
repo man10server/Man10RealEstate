@@ -285,7 +285,7 @@ class Region {
     }
 
 
-    //Settings that belong to the land (tax, default price, teleport) stay as they are.
+    //土地を手放した状態に戻す。税額・初期価格・テレポート設定は、オーナーではなく土地の設定なので残す
     fun initialize(status: Status = Status.ON_SALE, default: Double? = null){
         val city = City.where(teleport)?:return
         ownerUUID = null
