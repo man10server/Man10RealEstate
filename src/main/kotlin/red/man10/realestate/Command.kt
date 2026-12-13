@@ -30,6 +30,7 @@ import red.man10.realestate.util.Utility.sendMessage
 import java.util.*
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.logging.Level
 
 object Command:CommandExecutor {
 
@@ -991,21 +992,13 @@ object Command:CommandExecutor {
                             sendMessage(sender,"§a§l設定完了！")
                         }
                         else{
-                            if(isRunning.get()){
-                                sendMessage(sender,"§c§l現在別の処理が走っています")
-                                return true
-                            }
-                            isRunning.set(true)
-                            sendMessage(sender,"§a§l設定変更中...")
-                            async.execute {
+                            runBulkChange(sender) {
                                 City.getPartialMatchCities(args[2]).forEach { city ->
                                     Region.regionMap.filter { it.value.data.city == city.cityId }.forEach { (i, region) ->
                                         region.data.tax = tax
                                         region.asyncSave()
                                     }
                                 }
-                                isRunning.set(false)
-                                sendMessage(sender,"§a§l設定完了！")
                             }
                         }
                         return true
@@ -1020,19 +1013,11 @@ object Command:CommandExecutor {
                             return false
                         }
 
-                        if(isRunning.get()){
-                            sendMessage(sender,"§c§l現在別の処理が走っています")
-                            return true
-                        }
-                        isRunning.set(true)
-                        sendMessage(sender,"§a§l設定変更中...")
-                        async.execute {
+                        runBulkChange(sender) {
                             cities.forEach { city ->
                                 city.data.tax = tax
                                 city.asyncSave()
                             }
-                            isRunning.set(false)
-                            sendMessage(sender, "§a§l設定完了！")
                         }
                         return true
                     }
@@ -1176,22 +1161,12 @@ object Command:CommandExecutor {
                         return false
                     }
 
-                    if(isRunning.get()){
-                        sendMessage(sender,"§c§l現在別の処理が走っています")
-                        return true
-                    }
-
-                    isRunning.set(true)
-                    sendMessage(sender,"§a§l設定変更中...")
-
-                    async.execute {
+                    runBulkChange(sender) {
                         cities.forEach { city ->
 
                             city.data.maxUser = max
                             city.asyncSave()
                         }
-                        isRunning.set(false)
-                        sendMessage(sender, "§a§l設定完了！")
                     }
                 }
 
@@ -1218,13 +1193,7 @@ object Command:CommandExecutor {
                     }
                     else{
 
-                        if(isRunning.get()){
-                            sendMessage(sender,"§c§l現在別の処理が走っています")
-                            return true
-                        }
-                        isRunning.set(true)
-                        sendMessage(sender,"§a§l設定変更中...")
-                        async.execute {
+                        runBulkChange(sender) {
                             City.getPartialMatchCities(args[1]).forEach { city ->
                                 Region.regionMap.filter { it.value.data.city == city.cityId }.forEach { (i, region) ->
 
@@ -1243,8 +1212,6 @@ object Command:CommandExecutor {
                                     }
                                 }
                             }
-                            isRunning.set(false)
-                            sendMessage(sender,"§a§l設定完了")
                         }
                     }
 
@@ -1265,19 +1232,11 @@ object Command:CommandExecutor {
                         sendMessage(sender,"存在しない都市")
                         return false
                     }
-                    if(isRunning.get()){
-                        sendMessage(sender,"§c§l現在別の処理が走っています")
-                        return true
-                    }
-                    isRunning.set(true)
-                    sendMessage(sender,"§a§l設定変更中...")
-                    async.execute {
+                    runBulkChange(sender) {
                         cities.forEach { city ->
                             city.data.ownerScore = score
                             city.asyncSave()
                         }
-                        isRunning.set(false)
-                        sendMessage(sender, "§a§l設定完了！")
                     }
                 }
 
@@ -1293,19 +1252,11 @@ object Command:CommandExecutor {
                         sendMessage(sender,"存在しない都市")
                         return false
                     }
-                    if(isRunning.get()){
-                        sendMessage(sender,"§c§l現在別の処理が走っています")
-                        return true
-                    }
-                    isRunning.set(true)
-                    sendMessage(sender,"§a§l設定変更中...")
-                    async.execute {
+                    runBulkChange(sender) {
                         cities.forEach { city ->
                             city.data.liveScore = score
                             city.asyncSave()
                         }
-                        isRunning.set(false)
-                        sendMessage(sender, "§a§l設定完了！")
                     }
                 }
 
@@ -1324,21 +1275,13 @@ object Command:CommandExecutor {
                             sendMessage(sender,"§a§l設定完了！")
                         }
                         else{
-                            if(isRunning.get()){
-                                sendMessage(sender,"§c§l現在別の処理が走っています")
-                                return true
-                            }
-                            isRunning.set(true)
-                            sendMessage(sender,"§a§l設定変更中...")
-                            async.execute {
+                            runBulkChange(sender) {
                                 City.getPartialMatchCities(args[2]).forEach { city ->
                                     Region.regionMap.filter { it.value.data.city == city.cityId }.forEach { (i, region) ->
                                         region.data.defaultPrice = price
                                         region.asyncSave()
                                     }
                                 }
-                                isRunning.set(false)
-                                sendMessage(sender,"§a§l設定完了！")
                             }
                         }
 
@@ -1352,21 +1295,11 @@ object Command:CommandExecutor {
                             sendMessage(sender,"存在しない都市")
                             return false
                         }
-                        if(isRunning.get()){
-                            sendMessage(sender,"§c§l現在別の処理が走っています")
-                            return true
-                        }
-                        isRunning.set(true)
-                        sendMessage(sender,"§a§l設定変更中...")
-
-                        async.execute {
+                        runBulkChange(sender) {
                             cities.forEach { city ->
                                 city.data.defaultPrice = price
                                 city.asyncSave()
                             }
-                            isRunning.set(false)
-
-                            sendMessage(sender, "§a§l設定完了！")
                         }
                         return true
                     }
@@ -1408,21 +1341,13 @@ object Command:CommandExecutor {
                         sendMessage(sender,"§a§l${id}の金額を${args[2]}に変更しました")
                     }
                     else{
-                        if(isRunning.get()){
-                            sendMessage(sender,"§c§l現在別の処理が走っています")
-                            return true
-                        }
-                        isRunning.set(true)
-                        sendMessage(sender,"§a§l設定変更中...")
-                        async.execute {
+                        runBulkChange(sender) {
                             City.getPartialMatchCities(args[1]).forEach { city ->
                                 Region.regionMap.filter { it.value.data.city == city.cityId }.forEach { (_, region) ->
                                     region.price=price
                                     region.asyncSave()
                                 }
                             }
-                            isRunning.set(false)
-                            sendMessage(sender,"§a§l設定完了！")
                         }
 
                     }
@@ -1442,19 +1367,11 @@ object Command:CommandExecutor {
                         return false
                     }
 
-                    if (isRunning.get()) {
-                        sendMessage(sender, "§c§l現在別の処理が走っています")
-                        return true
-                    }
-                    isRunning.set(true)
-                    sendMessage(sender, "§a§l設定変更中...")
-                    async.execute {
+                    runBulkChange(sender) {
                         City.getPartialMatchCities(args[1]).forEach { city ->
                             city.data.regionLimitPerPlayer=limit
                             city.asyncSave()
                         }
-                        isRunning.set(false)
-                        sendMessage(sender, "§a§l設定完了！")
                     }
 
 
@@ -1521,6 +1438,29 @@ object Command:CommandExecutor {
 
 
         return true
+    }
+
+    //Runs a change to many regions or cities on the async thread, one at a time.
+    private fun runBulkChange(sender:CommandSender,change:()->Unit){
+
+        if (!isRunning.compareAndSet(false,true)){
+            sendMessage(sender,"§c§l現在別の処理が走っています")
+            return
+        }
+
+        sendMessage(sender,"§a§l設定変更中...")
+
+        async.execute {
+            try {
+                change()
+                sendMessage(sender,"§a§l設定完了！")
+            }catch (e:Exception){
+                plugin.logger.log(Level.SEVERE,"Bulk change failed",e)
+                sendMessage(sender,"§c§l設定変更中にエラーが発生しました")
+            }finally {
+                isRunning.set(false)
+            }
+        }
     }
 
     private fun hasPermission(p:Player, permission:String):Boolean{
