@@ -155,16 +155,7 @@ class Region {
 
             val mysql = MySQLManager(Plugin.plugin,"Man10RealEstate CreateRegion")
 
-            mysql.execute(query)
-
-            val rs = mysql.query("SELECT * FROM region ORDER BY id DESC LIMIT 1;")?:return -1
-
-            if (!rs.next())return -1
-
-            val id = rs.getInt("id")
-
-            rs.close()
-            mysql.close()
+            val id = mysql.insert(query)?:return -1
 
             val rg = Region()
 

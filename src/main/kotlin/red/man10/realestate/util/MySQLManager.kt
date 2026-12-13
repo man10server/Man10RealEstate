@@ -157,6 +157,27 @@ class MySQLManager(private val plugin: JavaPlugin, private val conName: String) 
     }
 
     ////////////////////////////////
+    //      INSERTして採番されたIDを返す(失敗した場合はnull)
+    ////////////////////////////////
+    fun insert(query: String): Int? {
+        this.MySQL = MySQLFunc(this.HOST!!, this.DB!!, this.USER!!, this.PASS!!, this.PORT!!)
+        this.con = this.MySQL!!.open()?:return null
+
+        return try {
+            this.st = this.con!!.createStatement()
+            this.st!!.executeUpdate(query, Statement.RETURN_GENERATED_KEYS)
+            val keys = this.st!!.generatedKeys
+            if (keys.next()) keys.getInt(1) else null
+        } catch (e: SQLException) {
+            this.plugin.logger.severe("[" + this.conName + "] Error executing insert: " + e.errorCode + ":" + e.message)
+            this.plugin.logger.severe(query)
+            null
+        } finally {
+            this.close()
+        }
+    }
+
+    ////////////////////////////////
     //      クエリ
     ////////////////////////////////
     fun query(query: String): ResultSet? {
