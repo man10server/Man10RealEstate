@@ -38,6 +38,10 @@ class City constructor(val cityId:String){
         val cityMap = ConcurrentHashMap<String, City>()
         private val gson = Gson()
 
+        //オーナーが税金を支払えない理由(Man10BankServiceのErrorCode)
+        //残高不足とローン延滞はどちらも滞納として扱い、それ以外のBank障害などと区別する
+        private val UNPAYABLE_CODES = setOf("InsufficientFunds","WithdrawBlockedByOverdue")
+
         fun getPartialMatchCities(str:String):List<City>{
             val prefix=str.startsWith("%")
             val suffix=str.endsWith("%")
@@ -158,6 +162,7 @@ class City constructor(val cityId:String){
 
             val result = withdrawTax(uuid,amount,"税金の支払い")
             val reason = "${result.errorMessage}(status=${result.httpStatus})"
+            val errorCode = result.problem?.code
 
             when{
                 result.success ->
@@ -166,9 +171,9 @@ class City constructor(val cityId:String){
                 //引き落とし済みの可能性があるので再徴収しない
                 result.indeterminate -> acceptUnknownResult(rg,amount,result)
 
-                //残高不足→滞納(WARN)
-                isInsufficientBalance(uuid,amount,result) ->
-                    updateTaxStatus(rg,Region.TaxStatus.WARN,"税金の支払い失敗(残高不足) 理由:$reason")
+                //残高不足・ローン延滞→滞納(WARN)
+                errorCode in UNPAYABLE_CODES ->
+                    updateTaxStatus(rg,Region.TaxStatus.WARN,"税金の支払い失敗(滞納) 理由:$reason")
 
                 //Bank障害など→ERRORにして日次リトライ対象にする
                 else ->
@@ -185,6 +190,7 @@ class City constructor(val cityId:String){
 
             val result = withdrawTax(uuid,amount,"税金の支払い(延滞)")
             val reason = "${result.errorMessage}(status=${result.httpStatus})"
+            val errorCode = result.problem?.code
 
             when{
                 result.success ->
@@ -193,8 +199,8 @@ class City constructor(val cityId:String){
                 //引き落とし済みの可能性があるので再徴収しない
                 result.indeterminate -> acceptUnknownResult(rg,amount,result)
 
-                //残高不足→初期化(没収)
-                isInsufficientBalance(uuid,amount,result) ->{
+                //残高不足・ローン延滞→初期化(没収)
+                errorCode in UNPAYABLE_CODES ->{
                     Logger.logger(uuid,"滞納税金の支払い失敗 初期化 理由:$reason",rg.id)
                     rg.initialize()
                 }
@@ -220,14 +226,6 @@ class City constructor(val cityId:String){
             Logger.logger(rg.ownerUUID!!,log,rg.id)
             rg.taxStatus = status
             rg.asyncSave()
-        }
-
-        //Bankはローン延滞で出金を止めている時も409を返すので、残高不足かどうかは実際の残高で確かめる
-        private fun isInsufficientBalance(uuid: UUID,amount: Double,result: BankTransactionResult):Boolean{
-            if (result.httpStatus != 409)return false
-            //残高を確認できない時は、残高不足と決めつけない
-            val balance = Plugin.bank.getBalanceOrNull(uuid)?:return false
-            return balance < amount
         }
 
         //税額を取得 ペナルティなども考慮済みの額
