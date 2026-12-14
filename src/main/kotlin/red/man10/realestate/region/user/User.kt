@@ -127,6 +127,15 @@ class User(val uuid: UUID,val region:Region) {
         userMap.remove(Pair(uuid,region.id))
     }
 
+    //賃料を変更する。0円にすると徴収をやめる
+    fun changeRent(rent: Double){
+        rentAmount = rent
+        isRent = rent > 0.0
+        //徴収をやめると支払いでは解除されなくなるので、ここでロックを解除する
+        if (!isRent)status = "Share"
+        asyncSave()
+    }
+
     fun payRent(){
         if (!isRent)return
 
@@ -134,6 +143,7 @@ class User(val uuid: UUID,val region:Region) {
             status = "Lock"
         }else{
             paid = LocalDateTime.now()
+            status = "Share"
             val region = Region.regionMap[region.id]
             if (region?.ownerUUID != null){
                 Plugin.bank.deposit(region.ownerUUID!!,rentAmount,"Man10RealEstate Rent","賃料の支払い")
