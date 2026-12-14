@@ -151,6 +151,13 @@ class City constructor(val cityId:String){
             rgList.forEach { payOverdueTax(it) }
         }
 
+        //徴収期間を過ぎても保留中の土地は、その月は徴収せず正常に戻す
+        fun skipPendingTax(){
+            taxableRegions(Region.TaxStatus.ERROR).forEach {
+                updateTaxStatus(it,Region.TaxStatus.SUCCESS,"${Plugin.taxPeriodEndDay}日までに税金を徴収できなかったため、今月は徴収しません")
+            }
+        }
+
         //1件で例外が起きても、残りの土地の徴収を続ける
         private fun chargeSafely(rg: Region,charge: (Region)->Unit){
             try {
@@ -183,7 +190,7 @@ class City constructor(val cityId:String){
                 errorCode in UNPAYABLE_CODES ->
                     updateTaxStatus(rg,Region.TaxStatus.WARN,"税金の支払い失敗(滞納) 理由:$reason")
 
-                //Bank障害など→ERRORにして日次リトライ対象にする
+                //Bank障害など→ERRORにして、徴収期間が終わるまで日次リトライ対象にする
                 else ->
                     updateTaxStatus(rg,Region.TaxStatus.ERROR,"税金の支払いエラー(リトライ対象) 理由:$reason")
             }

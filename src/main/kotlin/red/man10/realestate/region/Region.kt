@@ -499,7 +499,7 @@ class Region {
             Utility.sendMessage(p, "§c§l税金が未払いです(システムエラーで保留中。翌日以降、毎日自動で再徴収します)")
         }
         if (taxStatus == Region.TaxStatus.ERROR){
-            Utility.sendMessage(p, "§e§l税金の支払いがシステムエラーで保留中です。翌日以降、毎日自動で再徴収します")
+            Utility.sendMessage(p, "§e§l税金の支払いがシステムエラーで保留中です。毎月${Plugin.taxPeriodEndDay}日まで、毎日自動で再徴収します")
         }
         Utility.sendMessage(p, "§a==========================================")
 
