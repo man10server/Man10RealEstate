@@ -24,7 +24,7 @@ class ManageUserMenu(p:Player,val user: User) : MenuFramework(p, 9,"${Bukkit.get
         rentButton.cmd(1)
 
         rentButton.title("§e§l賃料を設定する(コマンドを使います)")
-        rentButton.lore(mutableListOf("§f賃料を設定します","§c金額を0にすると賃料が発生しなくなります"))
+        rentButton.lore(mutableListOf("§f賃料を設定します","§f値上げは、住人が承認すると反映されます","§c金額を0にすると賃料が発生しなくなります"))
         rentButton.setClickAction{
             p.sendMessage(
                 Component.text(Plugin.prefix).append(

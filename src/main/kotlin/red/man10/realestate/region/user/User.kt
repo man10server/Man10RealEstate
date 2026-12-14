@@ -97,6 +97,9 @@ class User(val uuid: UUID,val region:Region) {
 
     var rentAmount = 0.0
 
+    //今、実際に徴収している賃料。金額だけが設定されていて、徴収していない住人もいる
+    val chargedRent get() = if (isRent) rentAmount else 0.0
+
     //辞書にデータがなかったら新規情報として保存
     fun asyncSave(){
         //こっちは新規作成
