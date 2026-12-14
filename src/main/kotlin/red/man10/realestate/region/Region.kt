@@ -566,8 +566,12 @@ class Region {
         return User.get(player,id)?.hasPermission(Permission.ALL)?:false
     }
 
+    fun canUseWorkstation(player: Player):Boolean{
+        return status==Region.Status.FREE||canInteract(player)
+    }
+
     fun canInteract(player: Player):Boolean{
-        return player.isOp||ownerUUID==player.uniqueId||User.userMap.keys.contains(Pair(player.uniqueId,id))
+        return player.isOp||ownerUUID==player.uniqueId||status==Region.Status.DANGER||User.userMap.keys.contains(Pair(player.uniqueId,id))
     }
 
     fun isResident(player:Player):Boolean{

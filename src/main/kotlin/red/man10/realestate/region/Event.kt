@@ -1,5 +1,6 @@
 package red.man10.realestate.region
 
+import io.papermc.paper.event.player.PlayerOpenSignEvent
 import net.kyori.adventure.text.Component.text
 import org.bukkit.Bukkit
 import org.bukkit.Location
@@ -9,27 +10,29 @@ import org.bukkit.block.Block
 import org.bukkit.block.Sign
 import org.bukkit.entity.EntityType
 import org.bukkit.entity.Player
+import org.bukkit.entity.Projectile
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
 import org.bukkit.event.block.Action
 import org.bukkit.event.block.BlockBreakEvent
+import org.bukkit.event.block.BlockFertilizeEvent
 import org.bukkit.event.block.BlockPlaceEvent
 import org.bukkit.event.block.SignChangeEvent
+import org.bukkit.event.block.TNTPrimeEvent
 import org.bukkit.event.entity.EntityChangeBlockEvent
 import org.bukkit.event.entity.EntityDamageByEntityEvent
+import org.bukkit.event.entity.EntityPlaceEvent
 import org.bukkit.event.hanging.HangingBreakByEntityEvent
 import org.bukkit.event.hanging.HangingPlaceEvent
 import org.bukkit.event.player.*
 import org.bukkit.inventory.ItemStack
-import org.bukkit.material.Colorable
 import org.bukkit.persistence.PersistentDataType
 import red.man10.realestate.Command
 import red.man10.realestate.Plugin.Companion.WAND_NAME
 import red.man10.realestate.Plugin.Companion.disableWorld
 import red.man10.realestate.Plugin.Companion.serverName
 import red.man10.realestate.mreEvent.MREInteractEvent
-import red.man10.realestate.region.user.Permission
 import red.man10.realestate.util.Utility
 import red.man10.realestate.util.Utility.sendMessage
 
@@ -179,7 +182,8 @@ object Event :Listener{
 
         val lines = sign.lines
 
-        val id = lines[0].replace("§eID:","").toIntOrNull()?:return
+        //編集で色が消えた看板も読めるようにする。色はupdateSign()で元に戻る
+        val id = lines[0].replace("§e","").replace("ID:","").toIntOrNull()?:return
 
         val rg = Region.regionMap[id]?:return
 
@@ -305,33 +309,24 @@ object Event :Listener{
 
             if (!e.hasItem()){return}
 
-            val dye = e.item!!.itemMeta
-
-            if (dye !is Colorable && e.item!!.type != Material.GLOW_INK_SAC)return
+            if (!BlockMaterialUtils.isSignModifier(e.item!!.type))return
         }
 
 
         val region=getCurrentRegion(block.location)
-        val mreInteractEvent=MREInteractEvent(e,false,region)
 
-        if (BlockMaterialUtils.getAllowedBlocks(Permission.DOOR).contains(block.type)){
-
-            if(!(region?.canUseDoor(p)?:p.isOp)) {
-                mreInteractEvent.isCancelled=true
-            }
-        }
-        else if (BlockMaterialUtils.getAllowedBlocks(Permission.INVENTORY).contains(e.clickedBlock!!.type)){
-            if (!(region?.canOpenContainer(p)?:p.isOp)){
-                mreInteractEvent.isCancelled=true
-            }
-        }
-        else if(BlockMaterialUtils.isInteractive(block)&&!(region?.canInteract(p)?:p.isOp)){
-            mreInteractEvent.isCancelled=true
-        }
-        else if(e.action==Action.PHYSICAL&&!(region?.canEditBlock(p)?:p.isOp)){
-            mreInteractEvent.isCancelled=true
+        //土地の外では、OPだけが触れる
+        val canTouch = when{
+            //踏んだ時は、壊れるブロックだけを保護する。感圧板やトリップワイヤーは誰でも使える
+            e.action==Action.PHYSICAL -> !BlockMaterialUtils.isTrampled(block.type)||(region?.canEditBlock(p)?:p.isOp)
+            BlockMaterialUtils.isDoor(block.type) -> region?.canUseDoor(p)?:p.isOp
+            BlockMaterialUtils.isContainer(block.type) -> region?.canOpenContainer(p)?:p.isOp
+            BlockMaterialUtils.isWorkstation(block.type) -> region?.canUseWorkstation(p)?:p.isOp
+            BlockMaterialUtils.isInteractive(block) -> region?.canInteract(p)?:p.isOp
+            else -> true
         }
 
+        val mreInteractEvent=MREInteractEvent(e,!canTouch,region)
         Bukkit.getPluginManager().callEvent(mreInteractEvent)
         if(mreInteractEvent.isCancelled){
             sendMessage(p,"§7このブロックを触ることはできません！")
@@ -361,6 +356,23 @@ object Event :Listener{
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
+    fun openSign(e:PlayerOpenSignEvent){
+        if(disableWorld.contains(e.player.world.name))return
+        if (e.cause != PlayerOpenSignEvent.Cause.INTERACT)return
+
+        //編集画面で保存すると色が消え、土地の看板だと判別できなくなる
+        if (e.sign.lines[0].startsWith("§eID:")){
+            e.isCancelled = true
+            return
+        }
+
+        //看板を読むためにクリックすることもあるので、メッセージは出さない
+        if (!(getCurrentRegion(e.sign.location)?.canEditBlock(e.player)?:e.player.isOp)){
+            e.isCancelled = true
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
     fun hangingPlace(e:HangingPlaceEvent){
         val player=e.player?:return
         if(disableWorld.contains(player.world.name))return
@@ -372,10 +384,8 @@ object Event :Listener{
 
     @EventHandler(priority = EventPriority.LOWEST)
     fun breakEntity(e: HangingBreakByEntityEvent){
-        if(disableWorld.contains(e.remover.world.name))return
-        val p = e.remover?:return
-
-        if (p !is Player)return
+        val p = e.remover as? Player ?: return
+        if(disableWorld.contains(p.world.name))return
 
         //いるのかわからんのでとりあえず分離している
         if(e.entity.type in listOf(EntityType.ITEM_FRAME,EntityType.GLOW_ITEM_FRAME)){
@@ -419,9 +429,11 @@ object Event :Listener{
     fun breakEntity(e:EntityDamageByEntityEvent){
         if(disableWorld.contains(e.damager.world.name))return
 
-        val p = e.damager
+        //causingEntityを見れば、矢・ポーション・TNTで攻撃した場合もプレイヤーが分かる
+        val p = e.damageSource.causingEntity as? Player ?: e.damager as? Player ?: return
 
-        if (p !is Player)return
+        //エンダーパールなどで自分がダメージを受けた場合
+        if (p == e.entity)return
 
         if (!(getCurrentRegion(e.entity.location)?.canEditBlock(p)?:p.isOp)){
             sendMessage(p,"§7このブロックを触ることはできません！")
@@ -450,11 +462,49 @@ object Event :Listener{
 
         if (p !is Player)return
 
-        if (!(getCurrentRegion(e.entity.location)?.canEditBlock(p)?:p.isOp)){
+        //プレイヤーが土地の外に立っていることもあるので、ブロックの位置で判定する
+        if (!(getCurrentRegion(e.block.location)?.canEditBlock(p)?:p.isOp)){
             sendMessage(p,"§7このブロックを触ることはできません！")
             e.isCancelled = true
         }
 
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    fun fertilize(e: BlockFertilizeEvent){
+        if(disableWorld.contains(e.block.world.name))return
+        val p = e.player?:return
+
+        if (!(getCurrentRegion(e.block.location)?.canEditBlock(p)?:p.isOp)){
+            sendMessage(p,"§7ここで骨粉を使うことはできません！")
+            e.isCancelled = true
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    fun placeEntity(e: EntityPlaceEvent){
+        if(disableWorld.contains(e.block.world.name))return
+        val p = e.player?:return
+
+        //ボートとトロッコは移動に使うので、どこでも置ける
+        if (e.entityType != EntityType.ARMOR_STAND && e.entityType != EntityType.END_CRYSTAL)return
+
+        if (!(getCurrentRegion(e.entity.location)?.canEditBlock(p)?:p.isOp)){
+            sendMessage(p,"§7ここに設置することはできません！")
+            e.isCancelled = true
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    fun primeTNT(e: TNTPrimeEvent){
+        if(disableWorld.contains(e.block.world.name))return
+        val igniter = e.primingEntity
+        val p = igniter as? Player ?: (igniter as? Projectile)?.shooter as? Player ?: return
+
+        if (!(getCurrentRegion(e.block.location)?.canEditBlock(p)?:p.isOp)){
+            sendMessage(p,"§7このブロックを触ることはできません！")
+            e.isCancelled = true
+        }
     }
 
     internal fun getCurrentRegion(loc:Location):Region?{
