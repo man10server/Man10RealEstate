@@ -40,6 +40,10 @@ data class Lease(
     val hasPrice:Boolean
         get() = price > 0.0
 
+    //借りている人がいるか
+    val isLeased:Boolean
+        get() = endAt != null
+
     //返却日時を過ぎたか。誰も借りていない時はfalse
     val isExpired:Boolean
         get() = endAt != null && endAt <= System.currentTimeMillis()

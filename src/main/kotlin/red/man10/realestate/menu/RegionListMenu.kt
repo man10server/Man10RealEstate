@@ -28,11 +28,13 @@ class RegionListMenu(p:Player, val page:Int = 0) : MenuFramework(p, LARGE_CHEST_
                 "§e§l左クリック:土地の詳細設定",
                 "§b§l右クリック:住民の追加・設定",
                 "§7ステータス:${rg.displayStatus()}")
-            if (rg.data.lease == null){
+            val lease = rg.data.lease
+            if (lease == null){
                 lore.add("§7価格:${format(rg.price)}円")
                 lore.add("§7税額:${format(City.getTax(rg.id))}円")
+            }else{
+                lease.displayEndAt()?.let { lore.add("§7返却日時:$it") }
             }
-            rg.data.lease?.displayEndAt()?.let { lore.add("§7返却日時:$it") }
             button.lore(lore)
             button.setClickAction{
                 if (it.isLeftClick){

@@ -14,21 +14,21 @@ import red.man10.realestate.util.Utility.format
  */
 class LeaseMenu(p: Player,private val id: Int,private val lease: Lease,
                 private val count: Int = lease.selectableCounts().first)
-    : MenuFramework(p,CHEST_SIZE,"ID:${id}の${if (lease.endAt == null) "土地" else "期間"}を${action(lease)}") {
+    : MenuFramework(p,CHEST_SIZE,"ID:${id}の${if (lease.isLeased) "期間" else "土地"}を${action(lease)}") {
 
     companion object{
-        private fun action(lease: Lease):String = if (lease.endAt == null) "借りる" else "延長する"
+        private fun action(lease: Lease):String = if (lease.isLeased) "延長する" else "借りる"
     }
 
     override fun init() {
         clickable(false)
 
         val unit = lease.unit.label
-        val (min,max) = lease.selectableCounts().let { it.first to it.last }
-        setCountButton(9,Material.RED_STAINED_GLASS_PANE,"最短($min$unit)",min)
+        val counts = lease.selectableCounts()
+        setCountButton(9,Material.RED_STAINED_GLASS_PANE,"最短(${counts.first}$unit)",counts.first)
         setCountButton(11,Material.RED_STAINED_GLASS_PANE,"-1$unit",count - 1)
         setCountButton(15,Material.LIME_STAINED_GLASS_PANE,"+1$unit",count + 1)
-        setCountButton(17,Material.LIME_STAINED_GLASS_PANE,"最長($max$unit)",max)
+        setCountButton(17,Material.LIME_STAINED_GLASS_PANE,"最長(${counts.last}$unit)",counts.last)
 
         val countButton = Button(Material.CLOCK)
         countButton.title("§e${action(lease)}期間:$count$unit")
@@ -49,7 +49,7 @@ class LeaseMenu(p: Player,private val id: Int,private val lease: Lease,
             p.closeInventory()
             Plugin.async.execute {
                 val rg = Region.regionMap[id]?:return@execute
-                if (lease.endAt == null) rg.startLease(p,count,lease) else rg.extendLease(p,count,lease)
+                if (lease.isLeased) rg.extendLease(p,count,lease) else rg.startLease(p,count,lease)
             }
         }
         setButton(leaseButton,22)

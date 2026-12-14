@@ -5,6 +5,7 @@ import net.kyori.adventure.text.event.ClickEvent
 import org.bukkit.Material
 import org.bukkit.entity.Player
 import red.man10.realestate.Plugin
+import red.man10.realestate.region.Lease
 import red.man10.realestate.region.Region
 import red.man10.realestate.util.MenuFramework
 import red.man10.realestate.util.Utility
@@ -25,28 +26,34 @@ class ManageRegionMenu(p:Player,val id:Int) : MenuFramework(p, CHEST_SIZE,"ID:${
         }
 
         val lease = rg.data.lease
+        if (lease == null) setRegionButtons(rg) else setLeaseButtons(lease)
+    }
 
+    //借りている人は、土地そのものの設定(状態・値段・テレポート地点・持ち主)と賃料を変えられない
+    private fun setLeaseButtons(lease: Lease){
+        val extendButton = Button(Material.EMERALD_BLOCK)
+        extendButton.title("§a期間を延長する")
+        extendButton.lore(listOf("§f返却日時:${lease.displayEndAt()}","§f${lease.displayPrice()}"))
+        extendButton.setClickAction{
+            p.closeInventory()
+            p.performCommand("mre lease $id")
+        }
+        setButton(extendButton,11)
+
+        setInitButton("§c§l土地を返却する(返金はありません)",15)
+    }
+
+    private fun setInitButton(title: String,slot: Int){
         val initButton = Button(Material.BARRIER)
-        initButton.title(if (lease == null) "§c§l土地を手放す(一月分の税金が必要)" else "§c§l土地を返却する(返金はありません)")
+        initButton.title(title)
         initButton.setClickAction{
             p.performCommand("mre confirminit $id")
             p.closeInventory()
         }
-        setButton(initButton,if (lease == null) 24 else 15)
+        setButton(initButton,slot)
+    }
 
-        //借りている人は、土地そのものの設定(状態・値段・テレポート地点・持ち主)と賃料を変えられない
-        if (lease != null){
-            val extendButton = Button(Material.EMERALD_BLOCK)
-            extendButton.title("§a期間を延長する")
-            extendButton.lore(mutableListOf("§f返却日時:${lease.displayEndAt()}","§f${lease.displayPrice()}"))
-            extendButton.setClickAction{
-                p.closeInventory()
-                p.performCommand("mre lease $id")
-            }
-            setButton(extendButton,11)
-            return
-        }
-
+    private fun setRegionButtons(rg: Region){
         val spanButton = Button(Material.CLOCK)
         spanButton.title("§a賃料のスパンを設定する")
         spanButton.lore(mutableListOf("§f現在のスパン:${Region.formatSpan(rg.span)}"))
@@ -54,6 +61,8 @@ class ManageRegionMenu(p:Player,val id:Int) : MenuFramework(p, CHEST_SIZE,"ID:${
             RegionSpanMenu(p,id).open()
         }
         setButton(spanButton,20)
+
+        setInitButton("§c§l土地を手放す(一月分の税金が必要)",24)
 
         val statusButton = Button(Material.COMPASS)
         statusButton.title("§e土地のステータスを設定する")

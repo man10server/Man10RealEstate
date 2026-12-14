@@ -576,22 +576,15 @@ class Region {
             )
         }
 
-        if (lease != null && isForLease){
-            Utility.sendClickMessage(
-                p,
-                "§a§l§n[土地を借りる！]",
-                "mre lease $id",
-                "§e§l${lease.displayPrice()}"
-            )
-        }
-
-        if (lease != null && ownerUUID == p.uniqueId){
-            Utility.sendClickMessage(
-                p,
-                "§a§l§n[期間を延長する！]",
-                "mre lease $id",
-                "§e§l${lease.displayPrice()}"
-            )
+        if (lease != null){
+            val action = when{
+                isForLease -> "土地を借りる！"
+                ownerUUID == p.uniqueId -> "期間を延長する！"
+                else -> null
+            }
+            if (action != null){
+                Utility.sendClickMessage(p,"§a§l§n[$action]","mre lease $id","§e§l${lease.displayPrice()}")
+            }
         }
     }
 

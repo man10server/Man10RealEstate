@@ -801,7 +801,6 @@ object Command:CommandExecutor {
                         }
 
                         sendMessage(sender,"§a§l登録完了！")
-
                         sendMessage(sender,"§a§l”mre:$id”と記入した看板を置いてください！")
 
                         if (isLease){
