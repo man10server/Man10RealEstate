@@ -30,9 +30,18 @@ data class Lease(
 
     fun totalPrice(count: Int):Double = price * count
 
-    fun endAtFromNow(count: Int):Long = System.currentTimeMillis() + unit.millis * count
+    //今からcount分だけ借りた、または延長した場合の返却日時
+    fun endAtAfter(count: Int):Long = (endAt?:System.currentTimeMillis()) + unit.millis * count
+
+    //今から借りられる、または延長できる期間の最大。延長を重ねても、残り期間が上限を超えないようにする
+    fun maxCount():Int{
+        val remaining = ((endAt?:return unit.maxCount) - System.currentTimeMillis()).coerceAtLeast(0)
+        return ((unit.maxCount * unit.millis - remaining) / unit.millis).toInt()
+    }
 
     fun displayPrice():String = "1${unit.label} ${Utility.format(price)}円"
+
+    fun displayEndAt():String? = endAt?.let { formatDate(it) }
 
     fun displayCanBuild():String = if (canBuild) "できます" else "できません"
 }

@@ -41,7 +41,18 @@ class ManageRegionMenu(p:Player,val id:Int) : MenuFramework(p, CHEST_SIZE,"ID:${
         setButton(initButton,24)
 
         //借りている人は、土地そのものの設定(状態・値段・テレポート地点・持ち主)を変えられない
-        if (rg.data.lease != null)return
+        val lease = rg.data.lease
+        if (lease != null){
+            val extendButton = Button(Material.EMERALD_BLOCK)
+            extendButton.title("§a期間を延長する")
+            extendButton.lore(mutableListOf("§f返却日時:${lease.displayEndAt()}","§f料金:${lease.displayPrice()}"))
+            extendButton.setClickAction{
+                p.closeInventory()
+                p.performCommand("mre lease $id")
+            }
+            setButton(extendButton,22)
+            return
+        }
 
         val statusButton = Button(Material.COMPASS)
         statusButton.title("§e土地のステータスを設定する")

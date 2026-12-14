@@ -3,7 +3,6 @@ package red.man10.realestate.menu
 import org.bukkit.Material
 import org.bukkit.entity.Player
 import red.man10.realestate.region.City
-import red.man10.realestate.region.Lease
 import red.man10.realestate.region.Region
 import red.man10.realestate.util.MenuFramework
 import red.man10.realestate.util.Utility.format
@@ -33,7 +32,7 @@ class RegionListMenu(p:Player, val page:Int = 0) : MenuFramework(p, LARGE_CHEST_
                 lore.add("§7価格:${format(rg.price)}円")
                 lore.add("§7税額:${format(City.getTax(rg.id))}円")
             }
-            rg.data.lease?.endAt?.let { lore.add("§7返却日時:${Lease.formatDate(it)}") }
+            rg.data.lease?.displayEndAt()?.let { lore.add("§7返却日時:$it") }
             button.lore(lore)
             button.setClickAction{
                 if (it.isLeftClick){

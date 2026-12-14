@@ -361,31 +361,50 @@ class Region {
     fun startLease(p: Player,count: Int,confirmedLease: Lease){
 
         if (!canLease(p))return
+        if (!canOwn(p))return
+        if (!payLease(p,count,confirmedLease,"土地を借りた"))return
+
+        setOwner(p)
+        status = Status.PROTECTED
+        asyncSave()
+
+        Utility.sendMessage(p, "§a§l土地を${count}${confirmedLease.unit.label}借りました！返却日時:${data.lease?.displayEndAt()}")
+    }
+
+    /**
+     * 借りている土地の期間を、追加の料金を払って延長する
+     * @param count 延長する期間。単位は土地の設定(時間または日)による
+     * @param confirmedLease 借りている人が確認した条件。返却日時も含むので、同じ画面から二重に延長されることはない
+     */
+    @Synchronized
+    fun extendLease(p: Player,count: Int,confirmedLease: Lease){
+
+        if (!canExtendLease(p))return
+        if (!payLease(p,count,confirmedLease,"土地の期間を延長"))return
+
+        asyncSave()
+
+        Utility.sendMessage(p, "§a§l期間を${count}${confirmedLease.unit.label}延長しました！返却日時:${data.lease?.displayEndAt()}")
+    }
+
+    //count分の料金を受け取り、返却日時を更新する。受け取れなかった場合はfalseを返す
+    private fun payLease(p: Player,count: Int,confirmedLease: Lease,log: String):Boolean{
 
         if (data.lease != confirmedLease){
             Utility.sendMessage(p, "§c§l確認後に料金などの条件が変更されました。もう一度確認してください")
-            return
+            return false
         }
-
-        if(!canOwn(p))return
 
         val total = confirmedLease.totalPrice(count)
         if (!Plugin.vault.withdraw(p.uniqueId,total)){
             Utility.sendMessage(p, "§c§l電子マネーが足りません！")
-            return
+            return false
         }
 
-        val endAt = confirmedLease.endAtFromNow(count)
-
-        setOwner(p)
-        status = Status.PROTECTED
-        data.lease = confirmedLease.copy(endAt = endAt)
-        asyncSave()
-
-        val period = "${count}${confirmedLease.unit.label}"
-        Logger.logger(p,"土地を借りた 期間:$period 料金:$total 返却日時:${Lease.formatDate(endAt)}",id)
-
-        Utility.sendMessage(p, "§a§l土地を${period}借りました！返却日時:${Lease.formatDate(endAt)}")
+        val lease = confirmedLease.copy(endAt = confirmedLease.endAtAfter(count))
+        data.lease = lease
+        Logger.logger(p,"$log 期間:$count${lease.unit.label} 料金:$total 返却日時:${lease.displayEndAt()}",id)
+        return true
     }
 
     //借りられる土地か。借りられない場合は、理由をプレイヤーに送る
@@ -394,8 +413,21 @@ class Region {
             data.lease == null -> "この土地は貸し出されていません！"
             //他のサーバーの土地は、借りられているかどうかが最新とは限らない
             server != Plugin.serverName -> "この土地があるサーバーで借りてください"
-            ownerUUID == p.uniqueId -> "あなたが借りている土地です！"
             ownerUUID != null || status != Status.ON_SALE -> "この土地は現在借りられません！"
+            else -> return true
+        }
+        Utility.sendMessage(p,"§c§l$reason")
+        return false
+    }
+
+    //期間を延長できる土地か。延長できない場合は、理由をプレイヤーに送る
+    fun canExtendLease(p: Player):Boolean{
+        val lease = data.lease
+        val reason = when{
+            lease == null || ownerUUID != p.uniqueId -> "あなたが借りている土地ではありません！"
+            server != Plugin.serverName -> "この土地があるサーバーで延長してください"
+            status == Status.LOCK -> "ロックされている土地は延長できません"
+            lease.maxCount() < 1 -> "延長できるのは、残り期間と合わせて${lease.unit.maxCount}${lease.unit.label}までです"
             else -> return true
         }
         Utility.sendMessage(p,"§c§l$reason")
@@ -600,7 +632,7 @@ class Region {
             Utility.sendMessage(p, "§a税額:${Utility.format(City.getTax(id))}")
         }else{
             if (ownerUUID != null)Utility.sendMessage(p, "§a借りている人:${ownerName}")
-            lease.endAt?.let { Utility.sendMessage(p, "§a返却日時:${Lease.formatDate(it)}") }
+            lease.displayEndAt()?.let { Utility.sendMessage(p, "§a返却日時:$it") }
             Utility.sendMessage(p, "§a料金:${lease.displayPrice()}")
             Utility.sendMessage(p, "§a建築:${lease.displayCanBuild()}")
         }
@@ -635,6 +667,15 @@ class Region {
             Utility.sendClickMessage(
                 p,
                 "§a§l§n[土地を借りる！]",
+                "mre lease $id",
+                "§e§l料金:${lease.displayPrice()}"
+            )
+        }
+
+        if (lease != null && ownerUUID == p.uniqueId){
+            Utility.sendClickMessage(
+                p,
+                "§a§l§n[期間を延長する！]",
                 "mre lease $id",
                 "§e§l料金:${lease.displayPrice()}"
             )

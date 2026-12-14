@@ -158,7 +158,9 @@ object Command:CommandExecutor {
 
                     val rg = args[1].toIntOrNull()?.let { Region.regionMap[it] }?:return false
 
-                    if (!rg.canLease(sender))return true
+                    //借りている人が実行した場合は、期間の延長になる
+                    val canOpen = if (rg.ownerUUID == sender.uniqueId) rg.canExtendLease(sender) else rg.canLease(sender)
+                    if (!canOpen)return true
 
                     rg.data.lease?.let { LeaseMenu(sender,rg.id,it).open() }
                     return true
