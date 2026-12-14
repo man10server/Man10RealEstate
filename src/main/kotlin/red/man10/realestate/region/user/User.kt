@@ -86,9 +86,9 @@ class User(val uuid: UUID,val region:Region) {
         }
     }
 
-    var status = "Share"
-    var isRent = false
-    var paid = LocalDateTime.now()
+    var status = "Share" //Share:通常 Lock:賃料を払えず、土地を使えない
+    var isRent = false //賃料を徴収するか
+    var paid = LocalDateTime.now() //最後に賃料を支払った日時
 
 
 
@@ -138,6 +138,7 @@ class User(val uuid: UUID,val region:Region) {
         asyncSave()
     }
 
+    //賃料を住人の口座から引き落とし、オーナーの口座に入金する
     fun payRent(){
         if (!isRent)return
 
@@ -147,9 +148,9 @@ class User(val uuid: UUID,val region:Region) {
             result.success ->{
                 paid = LocalDateTime.now()
                 status = "Share"
-                val region = Region.regionMap[region.id]
-                if (region?.ownerUUID != null){
-                    Plugin.bank.deposit(region.ownerUUID!!,rentAmount,"Man10RealEstate Rent","賃料の支払い")
+                val ownerUUID = Region.regionMap[region.id]?.ownerUUID
+                if (ownerUUID != null){
+                    Plugin.bank.deposit(ownerUUID,rentAmount,"Man10RealEstate Rent","賃料の支払い")
                 }
             }
 
