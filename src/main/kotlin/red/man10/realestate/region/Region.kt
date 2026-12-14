@@ -125,6 +125,9 @@ class Region {
                         Logger.logger("存在しないワールドの土地",id)
 //                        rg.asyncDelete()
 //                        Bukkit.getLogger().warning("id:${id}は存在しないワールドだったので、削除しました!")
+                    }else {
+                        //以前のバージョンで作成した土地には、所属する都市が保存されていない
+                        if (rg.data.city == null && rg.server == Plugin.serverName)rg.reloadBelongingCity()
                     }
                 }
                 rs.close()
@@ -138,8 +141,7 @@ class Region {
 
         fun create(pos1:Triple<Int,Int,Int>,pos2:Triple<Int,Int,Int>,name:String,price:Double,tp:Location,p:Player):Int{
 
-            val data = RegionData(false,0.0,0.0)
-
+            val data = RegionData(false,0.0,0.0,City.where(tp)?.cityId)
 
             val query = "INSERT INTO region " +
                     "(server, world, name, status, price, " +
@@ -149,7 +151,7 @@ class Region {
                     "'${Plugin.serverName}', " +
                     "'${tp.world.name}', " +
                     "'${MySQLManager.escapeStringForMySQL(name)}', " +
-                    "'OnSale', " +
+                    "'${Status.ON_SALE}', " +
                     "$price, " +
                     "${tp.x}, " +
                     "${tp.y}, " +
@@ -166,16 +168,7 @@ class Region {
 
             val mysql = MySQLManager(Plugin.plugin,"Man10RealEstate CreateRegion")
 
-            mysql.execute(query)
-
-            val rs = mysql.query("SELECT * FROM region ORDER BY id DESC LIMIT 1;")?:return -1
-
-            if (!rs.next())return -1
-
-            val id = rs.getInt("id")
-
-            rs.close()
-            mysql.close()
+            val id = mysql.insert(query)?:return -1
 
             val rg = Region()
 
@@ -191,7 +184,6 @@ class Region {
             rg.price = price
 
             rg.data = data
-            rg.reloadBelongingCity()
 
             regionMap[id] = rg
 
@@ -367,6 +359,11 @@ class Region {
 //    }
 
 
+    //所属する都市を取得。cityMapはnullのキーで検索すると例外になるので、都市が未設定の土地を先に除く
+    private fun getCity():City?{
+        return data.city?.let { City.cityMap[it] }
+    }
+
     fun canOwn(player:Player):Boolean{
         if(Plugin.ownableCityNum!=-1){
             val cities=Utility.playerLivedCities(player)
@@ -379,7 +376,11 @@ class Region {
         }
 
         val rgNumInCity=regionMap.values.filter { region->region.ownerUUID==player.uniqueId&&region.data.city==data.city }.size
-        val city=City.cityMap[data.city]?:return false
+        val city=getCity()
+        if (city == null){
+            Utility.sendMessage(player,"§c§l土地の所属する都市が見つかりません。運営に報告してください")
+            return false
+        }
 
         if(rgNumInCity>=city.data.regionLimitPerPlayer){
 
@@ -398,7 +399,7 @@ class Region {
             return
         }
 
-        if(getUserList().size < (City.cityMap[data.city]?.data?.maxUser ?: -1)){
+        if(getUserList().size < (getCity()?.data?.maxUser ?: -1)){
             User(player.uniqueId,this)
                     .asyncSave()
 

@@ -37,6 +37,9 @@ object Event :Listener{
 
     var maxContainers = 24
 
+    private val FIRST_POSITION = NamespacedKey.fromString("first")!!
+    private val SECOND_POSITION = NamespacedKey.fromString("second")!!
+
     /**
      * 看板のアップデート
      */
@@ -54,51 +57,39 @@ object Event :Listener{
     }
 
     private fun setFirstPosition(p:Player,loc: Location,wand:ItemStack){
-
-        val meta = wand.itemMeta
-
-        val lore = meta.lore()?: mutableListOf()
-
-        meta.persistentDataContainer.set(NamespacedKey.fromString("first")!!, PersistentDataType.STRING,"${loc.blockX};${loc.blockY};${loc.blockZ}")
-
-
-        if (lore.size>=5){
-            lore[0] = text("§aOwner:§f${p.name}")
-            lore[1] = text("§aServer:§f$serverName")
-            lore[2] = text("§aWorld:§f${p.world.name}")
-            lore[3] = text("§aStart:§fX:${loc.blockX},Y:${loc.blockY},Z:${loc.blockZ}")
-        }else{
-            lore.add(text("§aOwner:§f${p.name}"))
-            lore.add(text("§aServer:§f"+p.server.name))
-            lore.add(text("§aWorld:§f"+p.world.name))
-            lore.add(text("§aStart:§fX:${loc.blockX},Y:${loc.blockY},Z:${loc.blockZ}"))
-        }
-
-        meta.lore(lore)
-
-        wand.itemMeta = meta
-        sendMessage(p,"§e§lSet Start:§f§lX:${loc.blockX},Y:${loc.blockY},Z:${loc.blockZ}")
+        setPosition(p,loc,wand,FIRST_POSITION,"Start")
     }
 
     private fun setSecondPosition(p:Player,loc: Location,wand:ItemStack){
+        setPosition(p,loc,wand,SECOND_POSITION,"End")
+    }
+
+    private fun setPosition(p:Player,loc: Location,wand:ItemStack,key: NamespacedKey,label: String){
+
+        val position = "${loc.blockX};${loc.blockY};${loc.blockZ}"
 
         val meta = wand.itemMeta
+        val data = meta.persistentDataContainer
+        data.set(key, PersistentDataType.STRING,position)
 
-        val lore = meta.lore()?: mutableListOf()
-
-        meta.persistentDataContainer.set(NamespacedKey.fromString("second")!!, PersistentDataType.STRING,"${loc.blockX};${loc.blockY};${loc.blockZ}")
-
-        if (lore.size == 5){
-            lore[4] = text("§aEnd:§fX:${loc.blockX},Y:${loc.blockY},Z:${loc.blockZ}")
-        }else{
-            lore.add(text("§aEnd:§fX:${loc.blockX},Y:${loc.blockY},Z:${loc.blockZ}"))
-        }
-
+        //始点と終点が揃うと5行になる。作成コマンドは、この行数で両方が設定済みかを判断している
+        val lore = mutableListOf(
+            text("§aOwner:§f${p.name}"),
+            text("§aServer:§f$serverName"),
+            text("§aWorld:§f${p.world.name}")
+        )
+        data[FIRST_POSITION, PersistentDataType.STRING]?.let { lore.add(text("§aStart:§f${displayPosition(it)}")) }
+        data[SECOND_POSITION, PersistentDataType.STRING]?.let { lore.add(text("§aEnd:§f${displayPosition(it)}")) }
         meta.lore(lore)
 
         wand.itemMeta = meta
-        sendMessage(p,"§e§lSet End:§f§lX:${loc.blockX},Y:${loc.blockY},Z:${loc.blockZ}")
+        sendMessage(p,"§e§lSet $label:§f§l${displayPosition(position)}")
+    }
 
+    //ワンドに保存した"x;y;z"を表示用にする
+    private fun displayPosition(position: String):String{
+        val (x,y,z) = position.split(";")
+        return "X:$x,Y:$y,Z:$z"
     }
 
     @EventHandler
