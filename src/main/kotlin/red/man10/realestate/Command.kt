@@ -39,11 +39,16 @@ object Command:CommandExecutor {
     private const val SET_PRICE="mre.user.setprice"
     const val OP = "mre.op"
 
-    private val userConfirm = ConcurrentHashMap<UUID,Int>()
-    private val buyConfirmKey = HashMap<UUID, Int>()
-    private val ownerConfirmKey = HashMap<UUID,Int>()
+    private val userConfirm = ConcurrentHashMap<UUID,PendingRequest>()
+    private val buyConfirmKey = HashMap<UUID, PendingPurchase>()
+    private val ownerConfirmKey = ConcurrentHashMap<UUID,PendingRequest>()
 
     private var isRunning=AtomicBoolean(false)
+
+    private data class PendingPurchase(val regionId:Int,val price:Double)
+
+    //土地のオーナーが変わったら依頼を無効にするため、依頼した時点のオーナーも持つ
+    private data class PendingRequest(val regionId:Int,val ownerUUID:UUID?)
 
     override fun onCommand(sender: CommandSender, command: Command, label: String, args: Array<out String>): Boolean {
 
@@ -92,16 +97,16 @@ object Command:CommandExecutor {
 
                     if (!hasPermission(sender,USER))return false
 
-                    val id = buyConfirmKey[sender.uniqueId]?:return false
+                    val purchase = buyConfirmKey[sender.uniqueId]?:return false
                     buyConfirmKey.remove(sender.uniqueId) //購入確認キー消去
 
                     async.execute {
-                        val rg = Region.regionMap[id]
+                        val rg = Region.regionMap[purchase.regionId]
                         if (rg == null){
                             sendMessage(sender,"§c§l存在しない土地です")
                             return@execute
                         }
-                        rg.buy(sender)
+                        rg.buy(sender,purchase.price)
                     }
                     return true
                 }
@@ -122,7 +127,7 @@ object Command:CommandExecutor {
                     }
 
                     // 購入確認キーを生成
-                    buyConfirmKey[sender.uniqueId] = id
+                    buyConfirmKey[sender.uniqueId] = PendingPurchase(id,rg.price)
 
 
                     sendMessage(sender,"§e§l値段：${format(rg.price)}")
@@ -203,7 +208,7 @@ object Command:CommandExecutor {
 
                         user.sendMessage(text(prefix).append(text("§b§l§n[住民になる]")
                             .clickEvent(ClickEvent.runCommand("/mre acceptuser"))))
-                        userConfirm[user.uniqueId] = id
+                        userConfirm[user.uniqueId] = PendingRequest(id,data.ownerUUID)
                     }
 
                     return true
@@ -214,13 +219,16 @@ object Command:CommandExecutor {
 
                     if (!hasPermission(sender,GUEST))return false
 
-                    if (!userConfirm.keys.contains(sender.uniqueId))return false
+                    val request = userConfirm.remove(sender.uniqueId)?:return false
+                    val rg = Region.regionMap[request.regionId]
+                    val ownerUUID = rg?.ownerUUID
 
-                    val id = userConfirm[sender.uniqueId]?:return false
-                    val rg = Region.regionMap[id]!!
-                    userConfirm.remove(sender.uniqueId)
+                    if (ownerUUID == null || ownerUUID != request.ownerUUID){
+                        sendMessage(sender,"§c§l招待の後に土地のオーナーが変わったため、この招待は無効です")
+                        return true
+                    }
 
-                    val owner = Bukkit.getPlayer(rg.ownerUUID!!)
+                    val owner = Bukkit.getPlayer(ownerUUID)
 
                     if (owner == null){
                         sendMessage(sender,"家主がログアウトしたためキャンセルされました")
@@ -307,7 +315,7 @@ object Command:CommandExecutor {
                     sendMessage(p,"§a§l税額:${City.getTax(id)}円")
                     p.sendMessage(text(prefix).append(text("§b§l§n[変更を受け入れる]").clickEvent(ClickEvent.runCommand("/mre acceptowner"))))
 
-                    ownerConfirmKey[p.uniqueId] = id
+                    ownerConfirmKey[p.uniqueId] = PendingRequest(id,rg.ownerUUID)
 
                     return true
 
@@ -316,22 +324,39 @@ object Command:CommandExecutor {
                 "acceptowner" ->{
                     if (!hasPermission(sender, USER))return false
 
-                    val id = ownerConfirmKey[sender.uniqueId]?:return false
-                    val rg = Region.regionMap[id]?:return false
+                    val request = ownerConfirmKey[sender.uniqueId]?:return false
+                    val rg = Region.regionMap[request.regionId]?:return false
 
-                    if(!rg.canOwn(sender))return false
+                    //購入処理も同じスレッドで動くので、確認してから譲渡するまでの間にオーナーは変わらない
+                    async.execute {
+                        //連続でクリックされ、1回目で承認済み
+                        if (ownerConfirmKey[sender.uniqueId] !== request)return@execute
 
-                    if (rg.ownerUUID!=null){
-                        val oldOwner = Bukkit.getPlayer(rg.ownerUUID!!)
-                        oldOwner?.let { sendMessage(it,"承認されました") }
+                        if (rg.ownerUUID != request.ownerUUID){
+                            ownerConfirmKey.remove(sender.uniqueId)
+                            sendMessage(sender,"§c§l依頼の後に土地のオーナーが変わったため、この依頼は無効です")
+                            return@execute
+                        }
+
+                        if (rg.taxStatus == Region.TaxStatus.WARN || rg.taxStatus == Region.TaxStatus.WARN_ERROR){
+                            sendMessage(sender,"§c§l税金滞納中はオーナーの譲渡はできません")
+                            return@execute
+                        }
+
+                        if(!rg.canOwn(sender))return@execute
+
+                        if (rg.ownerUUID!=null){
+                            val oldOwner = Bukkit.getPlayer(rg.ownerUUID!!)
+                            oldOwner?.let { sendMessage(it,"承認されました") }
+                        }
+
+                        sendMessage(sender,"土地のオーナーになりました")
+
+                        ownerConfirmKey.remove(sender.uniqueId)
+
+                        rg.setOwner(sender)
+                        rg.asyncSave()
                     }
-
-                    sendMessage(sender,"土地のオーナーになりました")
-
-                    ownerConfirmKey.remove(sender.uniqueId)
-
-                    rg.setOwner(sender)
-                    rg.asyncSave()
 
                 }
 

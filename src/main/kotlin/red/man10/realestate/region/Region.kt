@@ -252,7 +252,7 @@ class Region {
     }
 
     @Synchronized
-    fun buy(p: Player){
+    fun buy(p: Player,confirmedPrice: Double){
 
         val city = City.where(teleport)
         if (city == null){
@@ -275,16 +275,28 @@ class Region {
             return
         }
 
+        if (price != confirmedPrice){
+            Utility.sendMessage(p, "§c§l確認後に値段が変更されました。もう一度購入画面から確認してください")
+            return
+        }
+
         if(!canOwn(p))return
 
-        if (!Plugin.vault.withdraw(p.uniqueId,price)){
+        //入金が必要なのは、売り主がいて有料の土地だけ
+        val seller = ownerUUID.takeIf { confirmedPrice > 0.0 }
+
+        //買い主から引き落とす前に、Bankに接続できるか確かめる
+        if (seller != null && Plugin.bank.getBalanceOrNull(seller) == null){
+            Utility.sendMessage(p, "§c§l銀行に接続できないため購入できません。時間をおいてお試しください")
+            return
+        }
+
+        if (!Plugin.vault.withdraw(p.uniqueId,confirmedPrice)){
             Utility.sendMessage(p, "§c§l電子マネーが足りません！")
             return
         }
 
-        if (ownerUUID != null){
-            Plugin.bank.deposit(ownerUUID!!,price,"Man10RealEstate RegionProfit","土地の売上")
-        }
+        if (seller != null && !paySeller(seller,p,confirmedPrice))return
 
         setOwner(p)
         status = Status.PROTECTED
@@ -295,6 +307,30 @@ class Region {
         Utility.sendMessage(p, "§a§l土地の購入成功！")
     }
 
+    /**
+     * 売り主に代金を入金する。入金できなかった場合は、買い主に返金してfalseを返す
+     */
+    private fun paySeller(seller: UUID,buyer: Player,amount: Double):Boolean{
+        val result = Plugin.bank.tryDeposit(seller,amount,"Man10RealEstate RegionProfit","土地の売上")
+        if (result.success)return true
+
+        val reason = "${result.errorMessage}(status=${result.httpStatus})"
+
+        //入金が済んでいる可能性があるので返金しない(返金すると、売り主と買い主の両方に払うことになる)
+        if (result.indeterminate){
+            Logger.logger(seller,"土地の売上の入金結果が不明(要確認) 金額:$amount requestId:${result.requestId} 理由:$reason",id)
+            return true
+        }
+
+        Logger.logger(seller,"土地の売上の入金失敗 購入を取り消し 金額:$amount 理由:$reason",id)
+        if (Plugin.vault.deposit(buyer.uniqueId,amount)){
+            Utility.sendMessage(buyer, "§c§l売り主の口座に入金できないため、購入を取り消して返金しました")
+        }else{
+            Logger.logger(buyer,"購入代金の返金失敗(要確認) 金額:$amount",id)
+            Utility.sendMessage(buyer, "§c§l購入を取り消しましたが返金に失敗しました。運営に報告してください")
+        }
+        return false
+    }
 
     fun initialize(status: Status = Status.ON_SALE, default: Double? = null,tax:Double=0.0){
         val city = City.where(teleport)?:return
