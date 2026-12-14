@@ -160,13 +160,16 @@ class City constructor(val cityId:String){
             //税額が0の場合は支払い処理を行わない
             if (amount <= 0.0) return
 
-            val result = Plugin.bank.tryWithdraw(uuid,amount,"Man10RealEstate Tax","税金の支払い")
+            val result = withdrawTax(uuid,amount,"税金の支払い")
             val reason = "${result.errorMessage}(status=${result.httpStatus})"
             val errorCode = result.problem?.code
 
             when{
                 result.success ->
                     updateTaxStatus(rg,Region.TaxStatus.SUCCESS,"税金の支払い成功 税額:$amount 残高:${result.balance}")
+
+                //引き落とし済みの可能性があるので再徴収しない
+                result.indeterminate -> acceptUnknownResult(rg,amount,result)
 
                 //残高不足・ローン延滞→滞納(WARN)
                 errorCode in UNPAYABLE_CODES ->
@@ -185,13 +188,16 @@ class City constructor(val cityId:String){
             //税額が0の場合は支払い処理を行わない
             if (amount <= 0.0) return
 
-            val result = Plugin.bank.tryWithdraw(uuid,amount,"Man10RealEstate Tax","税金の支払い(延滞)")
+            val result = withdrawTax(uuid,amount,"税金の支払い(延滞)")
             val reason = "${result.errorMessage}(status=${result.httpStatus})"
             val errorCode = result.problem?.code
 
             when{
                 result.success ->
                     updateTaxStatus(rg,Region.TaxStatus.SUCCESS,"滞納税金の支払い成功 税額:$amount 残高:${result.balance}")
+
+                //引き落とし済みの可能性があるので再徴収しない
+                result.indeterminate -> acceptUnknownResult(rg,amount,result)
 
                 //残高不足・ローン延滞→初期化(没収)
                 errorCode in UNPAYABLE_CODES ->{
@@ -203,6 +209,17 @@ class City constructor(val cityId:String){
                 else ->
                     updateTaxStatus(rg,Region.TaxStatus.WARN_ERROR,"滞納税金の支払いエラー(リトライ対象) 理由:$reason")
             }
+        }
+
+        //Bankに接続できない時は出金を送らない。送っていなければ、後で再徴収しても二重にならない
+        private fun withdrawTax(uuid: UUID,amount: Double,displayNote: String):BankTransactionResult{
+            if (Plugin.bank.getBalanceOrNull(uuid) == null)return BankTransactionResult.unavailable()
+            return Plugin.bank.tryWithdraw(uuid,amount,"Man10RealEstate Tax",displayNote)
+        }
+
+        //再徴収はBankにとって別の取引なので、もう一度引き落とされる。そのため徴収済みとして扱い、確認用のログを残す
+        private fun acceptUnknownResult(rg: Region,amount: Double,result: BankTransactionResult){
+            updateTaxStatus(rg,Region.TaxStatus.SUCCESS,"税金の支払い結果が不明のため再徴収しません(要確認) 税額:$amount requestId:${result.requestId}")
         }
 
         private fun updateTaxStatus(rg: Region,status: Region.TaxStatus,log: String){
