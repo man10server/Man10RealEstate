@@ -39,8 +39,8 @@ class City constructor(val cityId:String){
         private val gson = Gson()
 
         //オーナーが税金を支払えない理由(Man10BankServiceのErrorCode)
-        //残高不足とローン延滞はどちらも滞納として扱い、それ以外のBank障害などと区別する
-        private val UNPAYABLE_CODES = setOf("InsufficientFunds","WithdrawBlockedByOverdue")
+        //残高不足・ローン延滞・Bank未登録はどれも滞納として扱い、それ以外のBank障害などと区別する
+        private val UNPAYABLE_CODES = setOf("InsufficientFunds","WithdrawBlockedByOverdue","PlayerNotFound")
 
         fun getPartialMatchCities(str:String):List<City>{
             val prefix=str.startsWith("%")
@@ -175,7 +175,7 @@ class City constructor(val cityId:String){
                 //引き落とし済みの可能性があるので再徴収しない
                 result.indeterminate -> acceptUnknownResult(rg,amount,result)
 
-                //残高不足・ローン延滞→滞納(WARN)
+                //残高不足・ローン延滞・Bank未登録→滞納(WARN)
                 errorCode in UNPAYABLE_CODES ->
                     updateTaxStatus(rg,Region.TaxStatus.WARN,"税金の支払い失敗(滞納) 理由:$reason")
 
@@ -203,7 +203,7 @@ class City constructor(val cityId:String){
                 //引き落とし済みの可能性があるので再徴収しない
                 result.indeterminate -> acceptUnknownResult(rg,amount,result)
 
-                //残高不足・ローン延滞→初期化(没収)
+                //残高不足・ローン延滞・Bank未登録→初期化(没収)
                 errorCode in UNPAYABLE_CODES ->{
                     Logger.logger(uuid,"滞納税金の支払い失敗 初期化 理由:$reason",rg.id)
                     rg.initialize()
