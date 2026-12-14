@@ -82,6 +82,10 @@ object Command:CommandExecutor {
 
                         if (Utility.isWithinRange(sender.location,rg.startPosition,rg.endPosition,rg.world,rg.server)) {
                             if (rg.ownerUUID == sender.uniqueId) {
+                                if (rg.isBuildProhibited){
+                                    sendMessage(sender,"§c§l建築できない土地です")
+                                    return true
+                                }
                                 if(!vault.withdraw(sender.uniqueId,10.0)){
                                     sendMessage(sender,"§c§lお金が足りません!")
                                 }

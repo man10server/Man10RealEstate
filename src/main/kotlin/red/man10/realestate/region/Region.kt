@@ -240,6 +240,10 @@ class Region {
     val isForSale:Boolean
         get() = status == Status.ON_SALE && data.lease == null
 
+    //建築できない条件で貸し出している土地か。借りている人と住人も、ブロックや額縁を変更できない
+    val isBuildProhibited:Boolean
+        get() = data.lease?.canBuild == false
+
     fun asyncSave(){
 
         MySQLManager.mysqlQueue.add("UPDATE region SET " +
@@ -646,6 +650,7 @@ class Region {
     fun canEditBlock(player:Player):Boolean{
         if(player.isOp)return true
         if(status==Region.Status.LOCK)return false
+        if(isBuildProhibited)return false
         if(ownerUUID==player.uniqueId)return true
         if(status==Region.Status.DANGER)return true
         return User.get(player,id)?.hasPermission(Permission.BLOCK)?:false
@@ -672,6 +677,7 @@ class Region {
     fun canEditItemFrame(player:Player):Boolean{
         if(player.isOp)return true
         if(status==Region.Status.LOCK)return false
+        if(isBuildProhibited)return false
         if(ownerUUID==player.uniqueId)return true
         if(status==Region.Status.DANGER)return true
         return User.get(player,id)?.hasPermission(Permission.ITEM_FRAME)?:false
