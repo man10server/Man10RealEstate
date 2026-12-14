@@ -74,6 +74,7 @@ class Plugin : JavaPlugin(), Listener {
     }
 
     private val stopSignal = CountDownLatch(1)
+    private lateinit var dailyThread: Thread
 
     override fun onEnable() { // Plugin startup logic
         if (supportedProxy()){
@@ -120,6 +121,8 @@ class Plugin : JavaPlugin(), Listener {
 
     override fun onDisable() { // Plugin shutdown logic
         stopSignal.countDown()
+        //Man10Bankが停止する前に、徴収中の1件が終わるのを待つ
+        if (::dailyThread.isInitialized)dailyThread.join(TimeUnit.SECONDS.toMillis(10))
         Logger.logger("プラグイン終了")
         async.shutdown()
         //実行中の処理が終わり際に保存クエリを追加することがあるので、キューを止める前に待つ
@@ -167,7 +170,7 @@ class Plugin : JavaPlugin(), Listener {
 
     private fun runDailyTask(){
 
-        Thread{
+        dailyThread = Thread{
 
             var lastDay = LocalDateTime.now()
             var lastMonth = LocalDateTime.now()
@@ -178,7 +181,6 @@ class Plugin : JavaPlugin(), Listener {
                 val now = LocalDateTime.now()
                 val isChangeDay = lastDay.dayOfYear != now.dayOfYear
                 val isChangeMonth = lastMonth.month != now.month
-                val isTaxDay = now.dayOfMonth == limitDayOfMonth
 
                 //日変更
                 if (isChangeDay){
@@ -193,12 +195,6 @@ class Plugin : JavaPlugin(), Listener {
                     }
                 }
 
-                //滞納支払日
-                if (isChangeDay && isTaxDay){
-                    Logger.logger("滞納日を検知")
-                    if (payTax){City.payTaxFromWarnRegion()}
-                }
-
                 //週変更(月曜日)
                 if (isChangeDay && now.dayOfWeek == DayOfWeek.MONDAY){
                     Logger.logger("週の変更を検知")
@@ -210,12 +206,16 @@ class Plugin : JavaPlugin(), Listener {
                     Logger.logger("月の変更を検知")
                     lastMonth = LocalDateTime.now()
                     payRent(0)
+                }
 
-                    if (payTax){City.payTax()}
-
+                try {
+                    MonthlyTax.collectIfDue(payTax){ stopSignal.count == 0L }
+                }catch (e:Exception){
+                    logger.log(Level.SEVERE,"Failed to collect the monthly tax",e)
                 }
             }
-        }.start()
+        }
+        dailyThread.start()
 
     }
 
