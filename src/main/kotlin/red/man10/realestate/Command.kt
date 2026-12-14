@@ -303,6 +303,7 @@ object Command:CommandExecutor {
                     val span = args[2].toIntOrNull()?:return false
 
                     if (!Utility.hasRegionPermission(sender, id))return false
+                    if (rejectLeaseRent(sender,id))return true
 
                     val rg = Region.regionMap[id]?:return false
                     rg.span = span
@@ -437,6 +438,7 @@ object Command:CommandExecutor {
                     val id = args[1].toIntOrNull()?:return false
 
                     if (!Utility.hasRegionPermission(sender, id))return false
+                    if (rejectLeaseRent(sender,id))return true
 
                     val rent = Utility.parseAmount(args[3])
                     val p = Bukkit.getPlayer(args[2])
@@ -1619,6 +1621,13 @@ object Command:CommandExecutor {
     private fun rejectLeaseLand(sender:Player,rg:Region):Boolean{
         if (rg.data.lease == null || sender.hasPermission(OP))return false
         sendMessage(sender,"§c§l貸し出し用の土地の設定は変更できません")
+        return true
+    }
+
+    //貸し出し用の土地では、賃料とそのスパンを誰にも設定させない
+    private fun rejectLeaseRent(sender:Player,id:Int):Boolean{
+        if (Region.regionMap[id]?.data?.lease == null)return false
+        sendMessage(sender,"§c§l貸し出し用の土地では、賃料を設定できません")
         return true
     }
 

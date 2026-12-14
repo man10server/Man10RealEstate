@@ -19,6 +19,9 @@ class ManageUserMenu(p:Player,val user: User) : MenuFramework(p, 9,"${Bukkit.get
         val rg = user.region
         val name = Bukkit.getOfflinePlayer(user.uuid).name
 
+        //貸し出し用の土地では賃料を設定できない
+        val isLease = rg.data.lease != null
+
         //賃料ボタン
         val rentButton = Button(Material.DIAMOND)
         rentButton.cmd(1)
@@ -32,7 +35,7 @@ class ManageUserMenu(p:Player,val user: User) : MenuFramework(p, 9,"${Bukkit.get
                 .clickEvent(ClickEvent.suggestCommand("/mre setrent ${user.region.id} $name "))))
             p.closeInventory()
         }
-        setButton(rentButton,1)
+        if (!isLease)setButton(rentButton,1)
 
         //権限設定
         val permissionButton = Button(Material.EMERALD_BLOCK)

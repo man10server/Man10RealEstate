@@ -24,24 +24,17 @@ class ManageRegionMenu(p:Player,val id:Int) : MenuFramework(p, CHEST_SIZE,"ID:${
             return
         }
 
-        val spanButton = Button(Material.CLOCK)
-        spanButton.title("§a賃料のスパンを設定する")
-        spanButton.lore(mutableListOf("§f現在のスパン:${Region.formatSpan(rg.span)}"))
-        spanButton.setClickAction{
-            RegionSpanMenu(p,id).open()
-        }
-        setButton(spanButton,20)
+        val lease = rg.data.lease
 
         val initButton = Button(Material.BARRIER)
-        initButton.title(if (rg.data.lease == null) "§c§l土地を手放す(一月分の税金が必要)" else "§c§l土地を返却する(返金はありません)")
+        initButton.title(if (lease == null) "§c§l土地を手放す(一月分の税金が必要)" else "§c§l土地を返却する(返金はありません)")
         initButton.setClickAction{
             p.performCommand("mre confirminit $id")
             p.closeInventory()
         }
         setButton(initButton,24)
 
-        //借りている人は、土地そのものの設定(状態・値段・テレポート地点・持ち主)を変えられない
-        val lease = rg.data.lease
+        //借りている人は、土地そのものの設定(状態・値段・テレポート地点・持ち主)と賃料を変えられない
         if (lease != null){
             val extendButton = Button(Material.EMERALD_BLOCK)
             extendButton.title("§a期間を延長する")
@@ -53,6 +46,14 @@ class ManageRegionMenu(p:Player,val id:Int) : MenuFramework(p, CHEST_SIZE,"ID:${
             setButton(extendButton,22)
             return
         }
+
+        val spanButton = Button(Material.CLOCK)
+        spanButton.title("§a賃料のスパンを設定する")
+        spanButton.lore(mutableListOf("§f現在のスパン:${Region.formatSpan(rg.span)}"))
+        spanButton.setClickAction{
+            RegionSpanMenu(p,id).open()
+        }
+        setButton(spanButton,20)
 
         val statusButton = Button(Material.COMPASS)
         statusButton.title("§e土地のステータスを設定する")
