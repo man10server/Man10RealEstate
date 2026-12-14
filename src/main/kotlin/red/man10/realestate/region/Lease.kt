@@ -83,7 +83,7 @@ data class Lease(
 
     fun displayEndAt():String? = endAt?.let { formatDate(it) }
 
-    fun displayCanBuild():String = if (canBuild) "できます" else "できません"
+    fun displayCanBuild():String = if (canBuild) "可能" else "不可能"
 }
 
 //labelは「3時間」「3日」のように、数字の後ろに付けて表示する
