@@ -32,7 +32,7 @@ class ManageRegionMenu(p:Player,val id:Int) : MenuFramework(p, CHEST_SIZE,"ID:${
             p.performCommand("mre confirminit $id")
             p.closeInventory()
         }
-        setButton(initButton,24)
+        setButton(initButton,if (lease == null) 24 else 15)
 
         //借りている人は、土地そのものの設定(状態・値段・テレポート地点・持ち主)と賃料を変えられない
         if (lease != null){
@@ -43,7 +43,7 @@ class ManageRegionMenu(p:Player,val id:Int) : MenuFramework(p, CHEST_SIZE,"ID:${
                 p.closeInventory()
                 p.performCommand("mre lease $id")
             }
-            setButton(extendButton,22)
+            setButton(extendButton,11)
             return
         }
 

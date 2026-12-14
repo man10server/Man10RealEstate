@@ -19,7 +19,7 @@ class ManageUserMenu(p:Player,val user: User) : MenuFramework(p, 9,"${Bukkit.get
         val rg = user.region
         val name = Bukkit.getOfflinePlayer(user.uuid).name
 
-        //貸し出し用の土地では賃料を設定できない
+        //貸し出し用の土地では賃料を設定できないので、残りのボタンを中央に寄せて並べる
         val isLease = rg.data.lease != null
 
         //賃料ボタン
@@ -56,7 +56,7 @@ class ManageUserMenu(p:Player,val user: User) : MenuFramework(p, 9,"${Bukkit.get
         permissionButton.setClickAction{
             PermissionMenu(p,user).open()
         }
-        setButton(permissionButton,4)
+        setButton(permissionButton,if (isLease) 2 else 4)
 
         //退去
         val deleteButton = Button(Material.BARRIER)
@@ -66,7 +66,7 @@ class ManageUserMenu(p:Player,val user: User) : MenuFramework(p, 9,"${Bukkit.get
             sendMessage(p, "§a§l退去できました！")
             p.closeInventory()
         }
-        setButton(deleteButton,7)
+        setButton(deleteButton,if (isLease) 6 else 7)
 
     }
 }
