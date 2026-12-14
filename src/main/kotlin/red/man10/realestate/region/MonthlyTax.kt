@@ -37,7 +37,12 @@ object MonthlyTax {
 
         //滞納分を先に徴収する。逆の順だと、遅れて行った月の納税で滞納になった土地が、その場で没収されてしまう
         if (!collect(overdueTax,overdueMonth,enabled,isStopping))return
-        collect(tax,month,enabled,isStopping)
+
+        //徴収期間を過ぎたら、理由に関わらず、徴収できていない分はその月は徴収しない
+        val isTaxPeriod = today.dayOfMonth <= Plugin.taxPeriodEndDay
+        if (enabled && !isTaxPeriod)City.waivePendingTax()
+
+        collect(tax,month,enabled && isTaxPeriod,isStopping)
     }
 
     //サーバーの停止で中断した場合はfalseを返す
@@ -54,8 +59,9 @@ object MonthlyTax {
         if (saved.month > month)return true
         if (saved.month == month && saved.finished)return true
 
-        //自動徴収が無効の間に過ぎた月は、徴収済みとして扱う
+        //自動徴収が無効の間に過ぎた月や、徴収期間を過ぎた月は、徴収済みとして扱う
         if (!enabled){
+            Logger.logger("${month}の${type.label}のうち、まだ徴収していない分は徴収しません")
             save(type,Progress(month,0,true))
             return true
         }

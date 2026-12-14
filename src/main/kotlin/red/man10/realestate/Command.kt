@@ -1112,7 +1112,7 @@ object Command:CommandExecutor {
                         sendMessage(sender,"§7- §fSUCCESS §7: 正常(支払い済み)")
                         sendMessage(sender,"§7- §fWARN §7: 滞納中")
                         sendMessage(sender,"§7- §fFREE §7: 免税")
-                        sendMessage(sender,"§7- §fERROR §7: 通常徴収のBankエラーで保留中")
+                        sendMessage(sender,"§7- §fERROR §7: 通常徴収のBankエラーで保留中(${Plugin.taxPeriodEndDay}日を過ぎると、その月は徴収しません)")
                         sendMessage(sender,"§7- §fWARN_ERROR §7: 滞納徴収のBankエラーで保留中")
                         return true
                     }

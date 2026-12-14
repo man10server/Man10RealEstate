@@ -41,6 +41,7 @@ class Plugin : JavaPlugin(), Listener {
 
         var serverName = "paper"
         var penalty = 2.5 //税金の支払いに失敗した時のペナルティ
+        var taxPeriodEndDay = 10 //月の納税を徴収する最終日(10なら毎月1日〜10日)。過ぎたら、徴収できていない分はその月は徴収しない
         var limitDayOfMonth = 15 //滞納した時に、次に支払いを求める日付(15ならn月15日に)
 
         var ownableCityNum=-1 //住める都市の数
@@ -190,7 +191,7 @@ class Plugin : JavaPlugin(), Listener {
 
                     //Bankエラーで保留中の土地を毎日リトライ(支払日以降に発生するため自然に支払日以降のみ動作)
                     if (payTax){
-                        City.payTax(Region.TaxStatus.ERROR)
+                        if (now.dayOfMonth <= taxPeriodEndDay)City.payTax(Region.TaxStatus.ERROR)
                         City.payTaxFromWarnRegion(Region.TaxStatus.WARN_ERROR)
                     }
                 }
