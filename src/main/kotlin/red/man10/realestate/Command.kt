@@ -22,6 +22,7 @@ import red.man10.realestate.Plugin.Companion.vault
 import red.man10.realestate.menu.MainMenu
 import red.man10.realestate.region.*
 import red.man10.realestate.region.user.User
+import red.man10.realestate.util.Logger
 import red.man10.realestate.util.MySQLManager
 import red.man10.realestate.util.Utility
 import red.man10.realestate.util.Utility.format
@@ -44,12 +45,18 @@ object Command:CommandExecutor {
     private val buyConfirmKey = HashMap<UUID, PendingPurchase>()
     private val ownerConfirmKey = ConcurrentHashMap<UUID,PendingRequest>()
 
+    //住人の承認を待っている賃料の変更。キーは住人のUUIDと土地のID
+    private val rentConfirm = ConcurrentHashMap<Pair<UUID,Int>,PendingRent>()
+
     private var isRunning=AtomicBoolean(false)
 
     private data class PendingPurchase(val regionId:Int,val price:Double)
 
     //土地のオーナーが変わったら依頼を無効にするため、依頼した時点のオーナーも持つ
     private data class PendingRequest(val regionId:Int,val ownerUUID:UUID?)
+
+    //住人に見せた条件。承認する時に、今の条件と同じか確かめる
+    private data class PendingRent(val rent:Double,val span:Int,val ownerUUID:UUID?)
 
     override fun onCommand(sender: CommandSender, command: Command, label: String, args: Array<out String>): Boolean {
 
@@ -282,6 +289,16 @@ object Command:CommandExecutor {
                     if (!Utility.hasRegionPermission(sender, id))return false
 
                     val rg = Region.regionMap[id]?:return false
+
+                    //スパン(0:月 1:週 2:日)が短くなると住人の負担が増えるので、賃料を0円に戻して承認を取り直す
+                    if (span > rg.span){
+                        val tenants = rg.getUserList().filter { it.isRent }
+                        tenants.forEach { it.changeRent(0.0) }
+                        if (tenants.isNotEmpty()){
+                            sendMessage(sender,"§e§lスパンを短くしたため、住人${tenants.size}人の賃料を0円に戻しました。賃料を設定し直してください")
+                        }
+                    }
+
                     rg.span = span
                     rg.asyncSave()
 
@@ -416,12 +433,65 @@ object Command:CommandExecutor {
                     }
 
                     val user = User.get(p,id)?:return false
+                    val rg = Region.regionMap[id]?:return false
+
+                    //全権限を持つ住人が、自分の賃料を下げられないようにする
+                    if (rg.ownerUUID != sender.uniqueId && !sender.hasPermission(OP)){
+                        sendMessage(sender,"§c§l賃料を変更できるのは、土地のオーナーだけです")
+                        return true
+                    }
+
+                    val confirmKey = Pair(p.uniqueId,id)
+
+                    //住人の負担が増えない変更は、承認なしですぐに反映する
+                    if (rent <= user.chargedRent){
+                        rentConfirm.remove(confirmKey)
+                        user.changeRent(rent)
+                        sendMessage(sender,"§a§l設定完了！")
+                        sendMessage(p,"§a§lID:${id}の賃料が変更されました！賃料:${format(rent)}円")
+                        return true
+                    }
+
+                    rentConfirm[confirmKey] = PendingRent(rent,rg.span,rg.ownerUUID)
+
+                    sendMessage(sender,"§a§l住人の承認を待っています。承認されるまで、賃料は変わりません")
+
+                    sendMessage(p,"§a§l賃料の変更の依頼が来ています")
+                    sendMessage(p,"§a§lオーナー:${rg.ownerName}")
+                    sendMessage(p,"§a§l土地のID:${id}")
+                    sendMessage(p,"§a§l賃料:${format(user.chargedRent)}円 → ${format(rent)}円")
+                    sendMessage(p,"§a§lスパン:${Region.formatSpan(rg.span)}")
+                    sendMessage(p,"§a§l承認すると、次の支払日から銀行の口座より引き落とされます")
+                    p.sendMessage(text(prefix).append(text("§b§l§n[賃料の変更を承認する]")
+                        .clickEvent(ClickEvent.runCommand("/mre acceptrent $id $rent"))))
+
+                    return true
+                }
+
+                "acceptrent" ->{// mre acceptrent id amount
+
+                    if (!hasPermission(sender,GUEST))return false
+
+                    if (args.size != 3)return false
+
+                    val id = args[1].toIntOrNull()?:return false
+                    val rent = Utility.parseAmount(args[2])?:return false
+                    val rg = Region.regionMap[id]?:return false
+                    val user = User.get(sender,id)?:return false
+
+                    //押されたボタンの金額や今の条件が、最後の依頼と1つでも違えば承認しない
+                    if (!rentConfirm.remove(Pair(sender.uniqueId,id),PendingRent(rent,rg.span,rg.ownerUUID))){
+                        sendMessage(sender,"§c§lこの依頼は無効です。オーナーにもう一度依頼してもらってください")
+                        return true
+                    }
 
                     user.changeRent(rent)
+                    Logger.logger(sender,"賃料の変更を承認 賃料:$rent スパン:${Region.formatSpan(rg.span)}",id)
 
-                    sendMessage(sender,"§a§l設定完了！")
-                    sendMessage(p,"§a§lID:${id}の賃料が変更されました！賃料:$rent")
-                    sendMessage(p,"§a§l不当な変更の場合はレポートをしてください")
+                    sendMessage(sender,"§a§lID:${id}の賃料の変更を承認しました！賃料:${format(rent)}円")
+                    rg.ownerUUID?.let { Bukkit.getPlayer(it) }?.let { owner->
+                        sendMessage(owner,"§a§l${sender.name}がID:${id}の賃料の変更を承認しました！賃料:${format(rent)}円")
+                    }
 
                     return true
                 }
