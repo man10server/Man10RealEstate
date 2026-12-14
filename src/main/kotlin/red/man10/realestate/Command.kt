@@ -24,7 +24,6 @@ import red.man10.realestate.menu.LeaseSettingMenu
 import red.man10.realestate.menu.MainMenu
 import red.man10.realestate.region.*
 import red.man10.realestate.region.user.User
-import red.man10.realestate.util.Logger
 import red.man10.realestate.util.MySQLManager
 import red.man10.realestate.util.Utility
 import red.man10.realestate.util.Utility.format
@@ -624,13 +623,7 @@ object Command:CommandExecutor {
                     }
 
                     if (rg.isLeaseLand){
-                        async.execute {
-                            //連続で実行され、1回目で返却済み
-                            if (rg.ownerUUID != sender.uniqueId)return@execute
-                            rg.endLease()
-                            Logger.logger(sender,"借りている土地を返却",id)
-                            sendMessage(sender,"§a§l土地を返却しました")
-                        }
+                        async.execute { rg.returnLease(sender) }
                         return true
                     }
 

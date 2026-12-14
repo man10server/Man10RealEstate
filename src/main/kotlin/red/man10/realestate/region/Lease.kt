@@ -37,14 +37,16 @@ data class Lease(
         }
     }
 
-    //今返却した場合の、残り期間分の料金(1円未満は切り捨て)
-    fun refundPrice():Double{
-        val remaining = ((endAt?:return 0.0) - System.currentTimeMillis()).coerceAtLeast(0)
-        return floor(price * remaining / unit.millis)
-    }
-
     val hasPrice:Boolean
         get() = price > 0.0
+
+    //返却日時を過ぎたか。誰も借りていない時はfalse
+    val isExpired:Boolean
+        get() = endAt != null && endAt <= System.currentTimeMillis()
+
+    //返却日時までの残り時間(ミリ秒)。誰も借りていない時は0
+    private val remainingMillis:Long
+        get() = if (endAt == null) 0 else (endAt - System.currentTimeMillis()).coerceAtLeast(0)
 
     //1時間あたりの料金のまま日数貸になったりしないように、単位で意味が変わる設定は初期値に戻す
     fun changeUnit(newUnit: LeaseUnit):Lease =
@@ -64,6 +66,9 @@ data class Lease(
 
     fun totalPrice(count: Int):Double = price * count
 
+    //今返却した場合の、残り期間分の料金(1円未満は切り捨て)
+    fun refundPrice():Double = floor(price * remainingMillis / unit.millis)
+
     //今からcount分だけ借りた、または延長した場合の返却日時
     fun endAtAfter(count: Int):Long = (endAt?:System.currentTimeMillis()) + unit.millis * count
 
@@ -73,8 +78,7 @@ data class Lease(
      */
     fun selectableCounts():IntRange{
         if (endAt == null)return minCount..maxCount
-        val remaining = (endAt - System.currentTimeMillis()).coerceAtLeast(0)
-        return 1..((maxCount * unit.millis - remaining) / unit.millis).toInt()
+        return 1..((maxCount * unit.millis - remainingMillis) / unit.millis).toInt()
     }
 
     fun displayPrice():String = if (hasPrice) "1${unit.label}あたり${Utility.format(price)}円" else "未設定"

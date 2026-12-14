@@ -143,22 +143,10 @@ class Region {
         //返却日時を過ぎた土地を返却する。サーバーが止まっている間に過ぎた土地も、起動した後に返却される
         fun endExpiredLeases(){
             if (!finishLoading.get())return
-            val now = System.currentTimeMillis()
 
             //他のサーバーの土地は、そのサーバーが返却する
-            regionMap.values.filter { it.server == Plugin.serverName }.forEach { rg ->
-                val endAt = rg.data.lease?.endAt
-                if (endAt == null || endAt > now)return@forEach
-
-                val borrower = rg.ownerUUID
-                rg.endLease()
-
-                if (borrower == null)return@forEach
-                Logger.logger(borrower,"貸し出し期間が終わったため返却 返却日時:${Lease.formatDate(endAt)}",rg.id)
-                Bukkit.getPlayer(borrower)?.let {
-                    Utility.sendMessage(it,"§e§l借りている土地(ID:${rg.id})は、期間が終わったため返却されました")
-                }
-            }
+            regionMap.values.filter { it.server == Plugin.serverName && it.data.lease?.isExpired == true }
+                .forEach { it.expireLease() }
         }
 
         fun create(pos1:Triple<Int,Int,Int>,pos2:Triple<Int,Int,Int>,name:String,price:Double,tp:Location,p:Player,
@@ -360,159 +348,6 @@ class Region {
             Utility.sendMessage(buyer, "§c§l購入を取り消しましたが返金に失敗しました。運営に報告してください")
         }
         return false
-    }
-
-    /**
-     * 貸し出し用の土地を、先払いで借りる
-     * @param count 借りる期間。単位は土地の設定(時間または日)による
-     * @param confirmedLease 借りる人が確認した条件。その後に変わっていたら借りられない
-     */
-    @Synchronized
-    fun startLease(p: Player,count: Int,confirmedLease: Lease){
-
-        if (!canLease(p))return
-        if (!canOwn(p))return
-        if (!payLease(p,count,confirmedLease,"土地を借りた"))return
-
-        setOwner(p)
-        status = Status.PROTECTED
-        asyncSave()
-
-        Utility.sendMessage(p, "§a§l土地を${count}${confirmedLease.unit.label}借りました！返却日時:${data.lease?.displayEndAt()}")
-    }
-
-    /**
-     * 借りている土地の期間を、追加の料金を払って延長する
-     * @param count 延長する期間。単位は土地の設定(時間または日)による
-     * @param confirmedLease 借りている人が確認した条件。返却日時も含むので、同じ画面から二重に延長されることはない
-     */
-    @Synchronized
-    fun extendLease(p: Player,count: Int,confirmedLease: Lease){
-
-        if (!canExtendLease(p))return
-        if (!payLease(p,count,confirmedLease,"土地の期間を延長"))return
-
-        asyncSave()
-
-        Utility.sendMessage(p, "§a§l期間を${count}${confirmedLease.unit.label}延長しました！返却日時:${data.lease?.displayEndAt()}")
-    }
-
-    //count分の料金を受け取り、返却日時を更新する。受け取れなかった場合はfalseを返す
-    private fun payLease(p: Player,count: Int,confirmedLease: Lease,log: String):Boolean{
-
-        if (data.lease != confirmedLease){
-            Utility.sendMessage(p, "§c§l確認後に料金などの条件が変更されました。もう一度確認してください")
-            return false
-        }
-
-        val total = confirmedLease.totalPrice(count)
-        if (!Plugin.vault.withdraw(p.uniqueId,total)){
-            Utility.sendMessage(p, "§c§l電子マネーが足りません！")
-            return false
-        }
-
-        val lease = confirmedLease.copy(endAt = confirmedLease.endAtAfter(count))
-        data.lease = lease
-        Logger.logger(p,"$log 期間:$count${lease.unit.label} 料金:$total 返却日時:${lease.displayEndAt()}",id)
-        return true
-    }
-
-    //借りられる土地か。借りられない場合は、理由をプレイヤーに送る
-    fun canLease(p: Player):Boolean{
-        val reason = when{
-            data.lease == null -> "この土地は貸し出されていません！"
-            //他のサーバーの土地は、借りられているかどうかが最新とは限らない
-            server != Plugin.serverName -> "この土地があるサーバーで借りてください"
-            !isForLease -> "この土地は現在借りられません！"
-            else -> return true
-        }
-        Utility.sendMessage(p,"§c§l$reason")
-        return false
-    }
-
-    //期間を延長できる土地か。延長できない場合は、理由をプレイヤーに送る
-    fun canExtendLease(p: Player):Boolean{
-        val lease = data.lease
-        val reason = when{
-            lease == null || ownerUUID != p.uniqueId -> "あなたが借りている土地ではありません！"
-            server != Plugin.serverName -> "この土地があるサーバーで延長してください"
-            status == Status.LOCK -> "ロックされている土地は延長できません"
-            lease.selectableCounts().isEmpty() -> "延長できるのは、残り期間と合わせて${lease.maxCount}${lease.unit.label}までです"
-            else -> return true
-        }
-        Utility.sendMessage(p,"§c§l$reason")
-        return false
-    }
-
-    //運営が設定の変更や削除をできる、貸し出し用の土地か。できない場合は、理由を送る
-    fun canEditLease(sender: CommandSender):Boolean{
-        val reason = when{
-            data.lease == null -> "貸し出し用の土地ではありません"
-            server != Plugin.serverName -> "この土地があるサーバー(${server})で実行してください"
-            ownerUUID != null -> "借りている人がいるので、実行できません。強制的に返却させるには /mreop reset lease $id を使ってください"
-            else -> return true
-        }
-        Utility.sendMessage(sender,"§c§l$reason")
-        return false
-    }
-
-    //貸し出しの設定を変える。確認してから変えるまでの間に借りられないように、Plugin.asyncで実行する
-    fun changeLease(sender: CommandSender,change: (Lease)->Lease):Boolean{
-
-        if (!canEditLease(sender))return false
-
-        data.lease = change(data.lease?:return false)
-        asyncSave()
-        return true
-    }
-
-    /**
-     * 借りている人がいる土地を、運営が強制的に返却させる。残り期間の料金は返金する
-     * 返金に失敗した場合は、もう一度実行できるように、借りられている状態のままにする
-     */
-    @Synchronized
-    fun cancelLease(sender: CommandSender){
-
-        val lease = data.lease
-        val borrower = ownerUUID
-        if (lease == null){
-            Utility.sendMessage(sender,"§c§l貸し出し用の土地ではありません")
-            return
-        }
-        if (server != Plugin.serverName){
-            Utility.sendMessage(sender,"§c§lこの土地があるサーバー(${server})で実行してください")
-            return
-        }
-        if (borrower == null){
-            Utility.sendMessage(sender,"§c§l借りている人がいない土地です")
-            return
-        }
-
-        val borrowerName = ownerName
-        val refund = lease.refundPrice()
-        if (refund > 0.0 && !Plugin.vault.deposit(borrower,refund)){
-            Utility.sendMessage(sender,"§c§l借りている人に返金できなかったため、返却させませんでした")
-            return
-        }
-
-        endLease()
-
-        Logger.logger(borrower,"運営が強制的に返却 実行者:${sender.name} 返金:$refund 返却日時:${lease.displayEndAt()}",id)
-        Utility.sendMessage(sender,"§a§lID${id}を返却させました。${borrowerName}に${Utility.format(refund)}円を返金しました")
-        Bukkit.getPlayer(borrower)?.let {
-            Utility.sendMessage(it,"§e§l借りている土地(ID:${id})は、運営によって返却されました。残り期間の料金${Utility.format(refund)}円を返金しました")
-        }
-    }
-
-    //貸し出し用の土地を、次の人が借りられる状態に戻す。置かれたブロックやアイテムはそのまま残す
-    fun endLease(){
-        ownerUUID = null
-        ownerName = null
-        //運営がロックした土地は、返却されてもロックしたままにする
-        if (status != Status.LOCK)status = Status.ON_SALE
-        data.lease = data.lease?.copy(endAt = null)
-        User.asyncDeleteAllRegionUser(id)
-        asyncSave()
     }
 
     //土地を手放した状態に戻す。税額・初期価格・テレポート設定は、オーナーではなく土地の設定なので残す
@@ -761,6 +596,181 @@ class Region {
     }
 
 
+
+    //////////////////
+    //貸し出し関連
+    //借りる・延長・返却・設定の変更は、互いに重ならないように、すべてPlugin.async(1つのスレッド)で実行する
+
+    //借りられる土地か。借りられない場合は、理由をプレイヤーに送る
+    fun canLease(p: Player):Boolean = checkReason(p,when{
+        !isLeaseLand -> "この土地は貸し出されていません！"
+        //他のサーバーの土地は、借りられているかどうかが最新とは限らない
+        server != Plugin.serverName -> "この土地があるサーバーで借りてください"
+        !isForLease -> "この土地は現在借りられません！"
+        else -> null
+    })
+
+    //期間を延長できる土地か。延長できない場合は、理由をプレイヤーに送る
+    fun canExtendLease(p: Player):Boolean{
+        val lease = data.lease
+        return checkReason(p,when{
+            lease == null || ownerUUID != p.uniqueId -> "あなたが借りている土地ではありません！"
+            server != Plugin.serverName -> "この土地があるサーバーで延長してください"
+            status == Status.LOCK -> "ロックされている土地は延長できません"
+            lease.selectableCounts().isEmpty() -> "延長できるのは、残り期間と合わせて${lease.maxCount}${lease.unit.label}までです"
+            else -> null
+        })
+    }
+
+    //運営が設定の変更や削除をできる、貸し出し用の土地か。できない場合は、理由を送る
+    fun canEditLease(sender: CommandSender):Boolean = checkReason(sender,when{
+        !isLeaseLand -> "貸し出し用の土地ではありません"
+        server != Plugin.serverName -> "この土地があるサーバー(${server})で実行してください"
+        ownerUUID != null -> "借りている人がいるので、実行できません。強制的に返却させるには /mreop reset lease $id を使ってください"
+        else -> null
+    })
+
+    //運営が強制的に返却させられる土地か。できない場合は、理由を送る
+    private fun canCancelLease(sender: CommandSender):Boolean = checkReason(sender,when{
+        !isLeaseLand -> "貸し出し用の土地ではありません"
+        server != Plugin.serverName -> "この土地があるサーバー(${server})で実行してください"
+        ownerUUID == null -> "借りている人がいない土地です"
+        else -> null
+    })
+
+    //できない理由があれば送ってfalseを、なければtrueを返す
+    private fun checkReason(sender: CommandSender,reason: String?):Boolean{
+        if (reason == null)return true
+        Utility.sendMessage(sender,"§c§l$reason")
+        return false
+    }
+
+    /**
+     * 貸し出し用の土地を、先払いで借りる
+     * @param count 借りる期間。単位は土地の設定(時間または日)による
+     * @param confirmedLease 借りる人が確認した条件。その後に変わっていたら借りられない
+     */
+    fun startLease(p: Player,count: Int,confirmedLease: Lease){
+
+        if (!canLease(p))return
+        if (!canOwn(p))return
+        if (!payLease(p,count,confirmedLease,"土地を借りた"))return
+
+        setOwner(p)
+        status = Status.PROTECTED
+        asyncSave()
+
+        Utility.sendMessage(p, "§a§l土地を${count}${confirmedLease.unit.label}借りました！返却日時:${data.lease?.displayEndAt()}")
+    }
+
+    /**
+     * 借りている土地の期間を、追加の料金を払って延長する
+     * @param count 延長する期間。単位は土地の設定(時間または日)による
+     * @param confirmedLease 借りている人が確認した条件。返却日時も含むので、同じ画面から二重に延長されることはない
+     */
+    fun extendLease(p: Player,count: Int,confirmedLease: Lease){
+
+        if (!canExtendLease(p))return
+        if (!payLease(p,count,confirmedLease,"土地の期間を延長"))return
+
+        asyncSave()
+
+        Utility.sendMessage(p, "§a§l期間を${count}${confirmedLease.unit.label}延長しました！返却日時:${data.lease?.displayEndAt()}")
+    }
+
+    //count分の料金を受け取り、返却日時を更新する。受け取れなかった場合はfalseを返す
+    private fun payLease(p: Player,count: Int,confirmedLease: Lease,log: String):Boolean{
+
+        if (data.lease != confirmedLease){
+            Utility.sendMessage(p, "§c§l確認後に料金などの条件が変更されました。もう一度確認してください")
+            return false
+        }
+
+        val total = confirmedLease.totalPrice(count)
+        if (!Plugin.vault.withdraw(p.uniqueId,total)){
+            Utility.sendMessage(p, "§c§l電子マネーが足りません！")
+            return false
+        }
+
+        val lease = confirmedLease.copy(endAt = confirmedLease.endAtAfter(count))
+        data.lease = lease
+        Logger.logger(p,"$log 期間:$count${lease.unit.label} 料金:$total 返却日時:${lease.displayEndAt()}",id)
+        return true
+    }
+
+    //借りている人が、自分で返却する。残り期間の返金はない
+    fun returnLease(p: Player){
+
+        //連続で実行され、1回目で返却済み
+        if (ownerUUID != p.uniqueId)return
+
+        endLease()
+
+        Logger.logger(p,"借りている土地を返却",id)
+        Utility.sendMessage(p,"§a§l土地を返却しました")
+    }
+
+    //返却日時を過ぎたので、自動で返却する
+    private fun expireLease(){
+
+        val endAt = data.lease?.displayEndAt()
+        val borrower = ownerUUID
+
+        endLease()
+
+        if (borrower == null)return
+        Logger.logger(borrower,"貸し出し期間が終わったため返却 返却日時:$endAt",id)
+        Bukkit.getPlayer(borrower)?.let {
+            Utility.sendMessage(it,"§e§l借りている土地(ID:${id})は、期間が終わったため返却されました")
+        }
+    }
+
+    /**
+     * 借りている人がいる土地を、運営が強制的に返却させる。残り期間の料金は返金する
+     * 返金に失敗した場合は、もう一度実行できるように、借りられている状態のままにする
+     */
+    fun cancelLease(sender: CommandSender){
+
+        if (!canCancelLease(sender))return
+        val lease = data.lease?:return
+        val borrower = ownerUUID?:return
+        val borrowerName = ownerName
+
+        val refund = lease.refundPrice()
+        if (refund > 0.0 && !Plugin.vault.deposit(borrower,refund)){
+            Utility.sendMessage(sender,"§c§l借りている人に返金できなかったため、返却させませんでした")
+            return
+        }
+
+        endLease()
+
+        Logger.logger(borrower,"運営が強制的に返却 実行者:${sender.name} 返金:$refund 返却日時:${lease.displayEndAt()}",id)
+        Utility.sendMessage(sender,"§a§lID${id}を返却させました。${borrowerName}に${Utility.format(refund)}円を返金しました")
+        Bukkit.getPlayer(borrower)?.let {
+            Utility.sendMessage(it,"§e§l借りている土地(ID:${id})は、運営によって返却されました。残り期間の料金${Utility.format(refund)}円を返金しました")
+        }
+    }
+
+    //次の人が借りられる状態に戻す。置かれたブロックやアイテムはそのまま残す
+    private fun endLease(){
+        ownerUUID = null
+        ownerName = null
+        //運営がロックした土地は、返却されてもロックしたままにする
+        if (status != Status.LOCK)status = Status.ON_SALE
+        data.lease = data.lease?.copy(endAt = null)
+        User.asyncDeleteAllRegionUser(id)
+        asyncSave()
+    }
+
+    //貸し出しの設定を変える。変えられない場合は、理由を送ってfalseを返す
+    fun changeLease(sender: CommandSender,change: (Lease)->Lease):Boolean{
+
+        if (!canEditLease(sender))return false
+
+        data.lease = change(data.lease?:return false)
+        asyncSave()
+        return true
+    }
 
     //////////////////
     //権限判定関連
