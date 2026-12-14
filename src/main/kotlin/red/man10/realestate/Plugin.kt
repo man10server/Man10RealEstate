@@ -56,19 +56,19 @@ class Plugin : JavaPlugin(), Listener {
         private const val LOAD_RETRY_SECONDS = 30L
         private val isLoadRetryScheduled = AtomicBoolean(false)
 
-        fun loadRegions(){
+        fun loadRegionsAndUsers(){
             Region.asyncLoad()
             User.asyncLoad()
         }
 
-        //The data loaded before stays in use until a load succeeds.
+        //読み込みに失敗した時に、時間をおいてもう一度読み込む。成功するまでは前回読み込んだデータを使い続ける
         fun scheduleLoadRetry(target: String){
             if (!plugin.isEnabled)return
             if (!isLoadRetryScheduled.compareAndSet(false,true))return
             plugin.logger.severe("Failed to load $target. Retrying in $LOAD_RETRY_SECONDS seconds.")
             Bukkit.getScheduler().runTaskLater(plugin, Runnable {
                 isLoadRetryScheduled.set(false)
-                loadRegions()
+                loadRegionsAndUsers()
             }, LOAD_RETRY_SECONDS*20)
         }
     }
@@ -112,7 +112,7 @@ class Plugin : JavaPlugin(), Listener {
         Logger.logger("プラグイン起動")
 
         City.asyncLoad()
-        loadRegions()
+        loadRegionsAndUsers()
 
 
         runDailyTask()
@@ -122,7 +122,7 @@ class Plugin : JavaPlugin(), Listener {
         stopSignal.countDown()
         Logger.logger("プラグイン終了")
         async.shutdown()
-        //Running tasks may still queue their saves.
+        //実行中の処理が終わり際に保存クエリを追加することがあるので、キューを止める前に待つ
         async.awaitTermination(5,TimeUnit.SECONDS)
         MySQLManager.stopQueue(this,10)
     }

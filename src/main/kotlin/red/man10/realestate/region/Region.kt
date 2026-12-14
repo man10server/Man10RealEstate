@@ -49,7 +49,7 @@ class Region {
             finishLoading.set(false)
 
             Plugin.async.execute {
-                //Loading before the queued saves are written would bring back old data.
+                //未保存の変更がキューに残ったまま読み込むと、変更前のデータに戻ってしまう
                 if (!MySQLManager.awaitQueue(10)){
                     Plugin.scheduleLoadRetry("regions")
                     return@execute

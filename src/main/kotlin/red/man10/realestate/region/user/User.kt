@@ -27,7 +27,7 @@ class User(val uuid: UUID,val region:Region) {
 
         fun asyncLoad(){
             Plugin.async.execute {
-                //The region load runs first on the same thread. When it failed, its retry loads the users too.
+                //土地の読み込みは同じスレッドで先に終わっている。失敗していた場合は、その再試行で住人も読み込まれる
                 if (!Region.finishLoading.get())return@execute
 
                 val sql = MySQLManager(Plugin.plugin,"Man10RealEstate")

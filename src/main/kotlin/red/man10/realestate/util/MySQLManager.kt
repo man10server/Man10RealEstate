@@ -229,8 +229,8 @@ class MySQLManager(private val plugin: JavaPlugin, private val conName: String) 
 
     private enum class ExecuteResult{
         SUCCESS,
-        RETRYABLE_ERROR,
-        SQL_ERROR
+        RETRYABLE_ERROR,//接続エラーなど、同じクエリを再送すれば成功する可能性があるもの
+        SQL_ERROR//構文エラーなど、再送しても成功しないもの
     }
 
     companion object{
@@ -240,7 +240,10 @@ class MySQLManager(private val plugin: JavaPlugin, private val conName: String) 
         //キューにクエリを入れる
         val mysqlQueue = LinkedBlockingQueue<String>()
 
+        //awaitQueue()がキューに入れる目印。キューの処理が目印まで進んだら、対応するラッチで待っている側に知らせる
         private val queueMarkers = ConcurrentHashMap<String,CountDownLatch>()
+
+        //停止処理に入ったことをキューのスレッドに知らせる
         private val stopSignal = CountDownLatch(1)
         private var queueThread : Thread? = null
         @Volatile private var processingQuery : String? = null
@@ -271,26 +274,28 @@ class MySQLManager(private val plugin: JavaPlugin, private val conName: String) 
 
         }
 
-        //Later queries depend on earlier ones, so the queue waits here instead of skipping ahead.
+        //後のクエリは前のクエリが反映されている前提なので、接続エラーの間は次に進まずに同じクエリを繰り返す
         private fun executeWithRetry(plugin: JavaPlugin,sql: MySQLManager,query: String){
-            var delay = 1L
+            var waitSeconds = 1L
             while (sql.tryExecute(query) == ExecuteResult.RETRYABLE_ERROR){
                 plugin.logger.warning("Failed to write to the database. Retrying. (waiting queries: ${mysqlQueue.size + 1})")
-                if (stopSignal.await(delay,TimeUnit.SECONDS)){
+                //停止処理中は待ち時間を延ばさず、1秒ごとに再試行する
+                if (stopSignal.await(waitSeconds,TimeUnit.SECONDS)){
                     Thread.sleep(1000)
                 }
-                delay = (delay*2).coerceAtMost(MAX_RETRY_SECONDS)
+                waitSeconds = (waitSeconds*2).coerceAtMost(MAX_RETRY_SECONDS)
             }
         }
 
-        //08: connection error, 40: rollback such as deadlock, 1205: lock wait timeout
+        //08:接続エラー 40:デッドロックなどによるロールバック 1205:ロック待ちのタイムアウト
         private fun isRetryable(e: SQLException): Boolean{
             val state = e.sqlState?:""
             return state.startsWith("08") || state.startsWith("40") || e.errorCode == 1205
         }
 
         /**
-         * Waits until every query queued before this call has been processed.
+         * 呼び出した時点でキューにあるクエリが全て処理されるまで待つ
+         * @return 時間内に終わらなかった場合はfalse
          */
         fun awaitQueue(timeoutSeconds: Long): Boolean{
             val marker = "flush:${UUID.randomUUID()}"
@@ -300,15 +305,19 @@ class MySQLManager(private val plugin: JavaPlugin, private val conName: String) 
             return latch.await(timeoutSeconds,TimeUnit.SECONDS)
         }
 
+        /**
+         * キューに残っているクエリを書き込んでから止める
+         * 書き込めなかったクエリは、後から手動で実行できるようにログに残す
+         */
         fun stopQueue(plugin: JavaPlugin,timeoutSeconds: Long){
             stopSignal.countDown()
             val flushed = awaitQueue(timeoutSeconds)
             queueThread?.interrupt()
             if (flushed)return
 
-            val rest = listOfNotNull(processingQuery) + mysqlQueue.filter { !queueMarkers.containsKey(it) }
-            plugin.logger.severe("${rest.size} queries could not be written to the database. Run them manually:")
-            rest.forEach { plugin.logger.severe(it) }
+            val unwritten = listOfNotNull(processingQuery) + mysqlQueue.filter { !queueMarkers.containsKey(it) }
+            plugin.logger.severe("${unwritten.size} queries could not be written to the database. Run them manually:")
+            unwritten.forEach { plugin.logger.severe(it) }
         }
 
         fun escapeStringForMySQL(s: String): String {
