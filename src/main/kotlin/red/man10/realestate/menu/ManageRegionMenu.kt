@@ -45,7 +45,7 @@ class ManageRegionMenu(p:Player,val id:Int) : MenuFramework(p, CHEST_SIZE,"ID:${
         if (lease != null){
             val extendButton = Button(Material.EMERALD_BLOCK)
             extendButton.title("§a期間を延長する")
-            extendButton.lore(mutableListOf("§f返却日時:${lease.displayEndAt()}","§f料金:${lease.displayPrice()}"))
+            extendButton.lore(mutableListOf("§f返却日時:${lease.displayEndAt()}","§f${lease.displayPrice()}"))
             extendButton.setClickAction{
                 p.closeInventory()
                 p.performCommand("mre lease $id")

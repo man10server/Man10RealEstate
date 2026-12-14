@@ -32,7 +32,7 @@ class LeaseMenu(p: Player,private val id: Int,private val lease: Lease,
 
         val countButton = Button(Material.CLOCK)
         countButton.title("§e${action(lease)}期間:$count$unit")
-        countButton.lore(listOf("§f料金:${lease.displayPrice()}"))
+        countButton.lore(listOf("§f${lease.displayPrice()}"))
         setButton(countButton,13)
 
         val leaseButton = Button(Material.EMERALD_BLOCK)

@@ -77,7 +77,10 @@ data class Lease(
         return 1..((maxCount * unit.millis - remaining) / unit.millis).toInt()
     }
 
-    fun displayPrice():String = if (hasPrice) "1${unit.label} ${Utility.format(price)}円" else "未設定"
+    fun displayPrice():String = if (hasPrice) "1${unit.label}あたり${Utility.format(price)}円" else "未設定"
+
+    //看板は1行に入る幅が狭く、displayPriceでは「円」が切れてしまうので、短く表示する
+    fun displaySignPrice():String = if (hasPrice) "1${unit.label} ${Utility.format(price)}円" else "未設定"
 
     fun displayPeriod():String = if (minCount == maxCount) "$maxCount${unit.label}" else "$minCount〜$maxCount${unit.label}"
 

@@ -59,7 +59,7 @@ object Event :Listener{
 
     private fun signLines(rg: Region):List<Component>{
         //貸し出し用の土地は、借りている人がいなければ料金を表示する
-        val owner = rg.data.lease?.takeIf { rg.ownerUUID == null }?.displayPrice()?:rg.ownerName
+        val owner = rg.data.lease?.takeIf { rg.ownerUUID == null }?.displaySignPrice()?:rg.ownerName
 
         return listOf(
             text("§eID:${rg.id}"),

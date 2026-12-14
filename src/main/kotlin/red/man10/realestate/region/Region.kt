@@ -742,7 +742,7 @@ class Region {
                 p,
                 "§a§l§n[土地を借りる！]",
                 "mre lease $id",
-                "§e§l料金:${lease.displayPrice()}"
+                "§e§l${lease.displayPrice()}"
             )
         }
 
@@ -751,7 +751,7 @@ class Region {
                 p,
                 "§a§l§n[期間を延長する！]",
                 "mre lease $id",
-                "§e§l料金:${lease.displayPrice()}"
+                "§e§l${lease.displayPrice()}"
             )
         }
     }
