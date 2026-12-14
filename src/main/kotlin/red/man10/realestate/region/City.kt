@@ -39,8 +39,12 @@ class City constructor(val cityId:String){
         private val gson = Gson()
 
         //オーナーが税金を支払えない理由(Man10BankServiceのErrorCode)
-        //残高不足・ローン延滞・Bank未登録はどれも滞納として扱い、それ以外のBank障害などと区別する
-        private val UNPAYABLE_CODES = setOf("InsufficientFunds","WithdrawBlockedByOverdue","PlayerNotFound")
+        //どれも滞納として扱い、それ以外のBank障害などと区別する
+        private val UNPAYABLE_CODES = setOf(
+            "InsufficientFunds",        //残高不足
+            "WithdrawBlockedByOverdue", //ローン延滞
+            "PlayerNotFound"            //Bank未登録
+        )
 
         fun getPartialMatchCities(str:String):List<City>{
             val prefix=str.startsWith("%")
