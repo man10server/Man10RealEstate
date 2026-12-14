@@ -20,7 +20,7 @@ class ManageUserMenu(p:Player,val user: User) : MenuFramework(p, 9,"${Bukkit.get
         val name = Bukkit.getOfflinePlayer(user.uuid).name
 
         //貸し出し用の土地では賃料を設定できないので、残りのボタンを中央に寄せて並べる
-        val isLease = rg.data.lease != null
+        val isLease = rg.isLeaseLand
 
         //賃料ボタン
         val rentButton = Button(Material.DIAMOND)

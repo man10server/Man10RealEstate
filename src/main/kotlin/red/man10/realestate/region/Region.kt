@@ -238,9 +238,13 @@ class Region {
 
     lateinit var data : RegionData
 
+    //貸し出し用の土地(時間貸・日数貸)か
+    val isLeaseLand:Boolean
+        get() = data.lease != null
+
     //購入できる土地か。貸し出し用の土地は、状態が販売中でも購入はできない
     val isForSale:Boolean
-        get() = status == Status.ON_SALE && data.lease == null
+        get() = status == Status.ON_SALE && !isLeaseLand
 
     //借りられる土地か
     val isForLease:Boolean
@@ -620,7 +624,7 @@ class Region {
         }
 
 
-        if (data.lease != null){
+        if (isLeaseLand){
             Utility.sendMessage(player,"§c§l貸し出し用の土地のステータス変更はできません")
             return
         }
@@ -681,7 +685,7 @@ class Region {
 
     //貸し出し用の土地は、販売中・保護の代わりに、借りられるかどうかを表示する
     fun displayStatus():String{
-        if (data.lease == null)return formatStatus(status)
+        if (!isLeaseLand)return formatStatus(status)
         return when(status){
             Status.ON_SALE -> if (isForLease) "貸出受付中" else "貸出準備中"
             Status.PROTECTED -> "使用中"

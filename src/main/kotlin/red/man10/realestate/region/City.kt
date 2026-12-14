@@ -252,7 +252,7 @@ class City constructor(val cityId:String){
             val rg = Region.regionMap[rgID]?:return 0.0
             if (rg.taxStatus == Region.TaxStatus.FREE)return 0.0
             //貸し出し用の土地は運営のもので、借りている人は料金を先払いしているので、税金は掛からない
-            if (rg.data.lease != null)return 0.0
+            if (rg.isLeaseLand)return 0.0
             val city = where(rg.teleport)?:return 0.0
 
             val width = rg.startPosition.first.coerceAtLeast(rg.endPosition.first) - rg.startPosition.first.coerceAtMost(rg.endPosition.first) + 1

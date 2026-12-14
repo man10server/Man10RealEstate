@@ -303,7 +303,7 @@ object Command:CommandExecutor {
                     val span = args[2].toIntOrNull()?:return false
 
                     if (!Utility.hasRegionPermission(sender, id))return false
-                    if (rejectLeaseRent(sender,id))return true
+                    if (rejectLeaseLand(sender,Region.regionMap[id],"貸し出し用の土地では、賃料を設定できません"))return true
 
                     val rg = Region.regionMap[id]?:return false
                     rg.span = span
@@ -325,10 +325,7 @@ object Command:CommandExecutor {
 
                     if (sender.uniqueId != rg.ownerUUID && !sender.hasPermission(OP))return false
 
-                    if (rg.data.lease != null){
-                        sendMessage(sender,"§c§l貸し出し用の土地のオーナーは変更できません")
-                        return true
-                    }
+                    if (rejectLeaseLand(sender,rg,"貸し出し用の土地のオーナーは変更できません"))return true
 
                     val p = Bukkit.getPlayer(args[2])
 
@@ -379,12 +376,6 @@ object Command:CommandExecutor {
                             return@execute
                         }
 
-                        if (rg.data.lease != null){
-                            ownerConfirmKey.remove(sender.uniqueId)
-                            sendMessage(sender,"§c§l依頼の後に貸し出し用の土地になったため、この依頼は無効です")
-                            return@execute
-                        }
-
                         if(!rg.canOwn(sender))return@execute
 
                         if (rg.ownerUUID!=null){
@@ -415,7 +406,7 @@ object Command:CommandExecutor {
 
                     val rg = Region.regionMap[id]?:return false
 
-                    if (rejectLeaseLand(sender,rg))return true
+                    if (rejectLeaseSetting(sender,rg))return true
 
                     if (!Utility.isWithinRange(loc,rg.startPosition,rg.endPosition,rg.world,rg.server)){
                         sendMessage(sender,"§c土地の外にテレポートポイントを登録することはできません")
@@ -438,7 +429,7 @@ object Command:CommandExecutor {
                     val id = args[1].toIntOrNull()?:return false
 
                     if (!Utility.hasRegionPermission(sender, id))return false
-                    if (rejectLeaseRent(sender,id))return true
+                    if (rejectLeaseLand(sender,Region.regionMap[id],"貸し出し用の土地では、賃料を設定できません"))return true
 
                     val rent = Utility.parseAmount(args[3])
                     val p = Bukkit.getPlayer(args[2])
@@ -498,7 +489,7 @@ object Command:CommandExecutor {
 
                     if (!Utility.hasRegionPermission(sender, id))return false
 
-                    if (rejectLeaseLand(sender,rg))return true
+                    if (rejectLeaseSetting(sender,rg))return true
 
                     val price = Utility.parseAmount(args[2])
 
@@ -592,7 +583,7 @@ object Command:CommandExecutor {
                         return false
                     }
 
-                    if (rg.data.lease != null){
+                    if (rg.isLeaseLand){
                         sendMessage(sender,"§c§l=============土地を返却します==============")
                         sendMessage(sender,"§c§l残り期間の料金は返金されません！")
                         sendMessage(sender,"§c§l置いたブロックやアイテムは土地に残ります")
@@ -632,7 +623,7 @@ object Command:CommandExecutor {
                         return false
                     }
 
-                    if (rg.data.lease != null){
+                    if (rg.isLeaseLand){
                         async.execute {
                             //連続で実行され、1回目で返却済み
                             if (rg.ownerUUID != sender.uniqueId)return@execute
@@ -870,7 +861,7 @@ object Command:CommandExecutor {
                     sendMessage(sender,"${id}の設定")
 
                     //貸し出し用の土地には、値段や税金が無い
-                    if (Region.regionMap[id]?.data?.lease != null){
+                    if (Region.regionMap[id]?.isLeaseLand == true){
                         sender.sendMessage(text("§b§n貸し出しの設定")
                             .clickEvent(ClickEvent.runCommand("/mreop lease $id")))
                         sender.sendMessage(text("§b§nテレポート拒否")
@@ -933,10 +924,7 @@ object Command:CommandExecutor {
                         }
 
                         //借りている人がいる土地を、返金せずに削除しないようにする
-                        if (rg.data.lease != null){
-                            sendMessage(sender,"§c§l貸し出し用の土地は、/mreop delete lease $id で削除してください")
-                            return true
-                        }
+                        if (rejectLeaseLand(sender,rg,"貸し出し用の土地は、/mreop delete lease $id で削除してください"))return true
 
                         rg.asyncDelete()
                         sendMessage(sender,"§a§l削除完了！")
@@ -1192,10 +1180,7 @@ object Command:CommandExecutor {
                         val rg = Region.regionMap[id] ?: return false
 
                         //借りている人に、返金せずに返却させないようにする
-                        if (rg.data.lease != null){
-                            sendMessage(sender,"§c§l貸し出し用の土地は初期化できません。強制的に返却させるには /mreop reset lease $id を使ってください")
-                            return true
-                        }
+                        if (rejectLeaseLand(sender,rg,"貸し出し用の土地は初期化できません。強制的に返却させるには /mreop reset lease $id を使ってください"))return true
 
                         rg.initialize(Region.Status.ON_SALE, price)
                     }
@@ -1208,7 +1193,7 @@ object Command:CommandExecutor {
                         }
 
                         cities.forEach { city->
-                            Region.regionMap.filter { it.value.data.city==city.cityId && it.value.data.lease == null }.forEach { (i,region) ->
+                            Region.regionMap.filter { it.value.data.city==city.cityId && !it.value.isLeaseLand }.forEach { (i,region) ->
                                 sender.sendMessage("§aID${i}の土地を初期化")
                                 region.initialize(Region.Status.ON_SALE,price)
                             }
@@ -1617,18 +1602,16 @@ object Command:CommandExecutor {
         return true
     }
 
-    //貸し出し用の土地そのものの設定は、借りている人には変更させない。返却した後も残ってしまうため
-    private fun rejectLeaseLand(sender:Player,rg:Region):Boolean{
-        if (rg.data.lease == null || sender.hasPermission(OP))return false
-        sendMessage(sender,"§c§l貸し出し用の土地の設定は変更できません")
+    //貸し出し用の土地では使えない操作を断る。断った場合はtrueを返す
+    private fun rejectLeaseLand(sender:CommandSender,rg:Region?,message:String):Boolean{
+        if (rg?.isLeaseLand != true)return false
+        sendMessage(sender,"§c§l$message")
         return true
     }
 
-    //貸し出し用の土地では、賃料とそのスパンを誰にも設定させない
-    private fun rejectLeaseRent(sender:Player,id:Int):Boolean{
-        if (Region.regionMap[id]?.data?.lease == null)return false
-        sendMessage(sender,"§c§l貸し出し用の土地では、賃料を設定できません")
-        return true
+    //土地そのものの設定(値段やテレポート地点)は、返却した後も残ってしまうので、運営以外には変更させない
+    private fun rejectLeaseSetting(sender:Player,rg:Region):Boolean{
+        return !sender.hasPermission(OP) && rejectLeaseLand(sender,rg,"貸し出し用の土地の設定は変更できません")
     }
 
     //土地を借りる処理と同じスレッドで実行する。土地の状態を確認してから変更するまでの間に、借りられることはない
