@@ -417,8 +417,7 @@ object Command:CommandExecutor {
 
                     val user = User.get(p,id)?:return false
 
-                    user.rentAmount = rent
-                    user.asyncSave()
+                    user.changeRent(rent)
 
                     sendMessage(sender,"§a§l設定完了！")
                     sendMessage(p,"§a§lID:${id}の賃料が変更されました！賃料:$rent")

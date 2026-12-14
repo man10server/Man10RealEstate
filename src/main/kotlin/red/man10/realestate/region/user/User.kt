@@ -3,7 +3,9 @@ package red.man10.realestate.region.user
 import org.bukkit.Bukkit
 import org.bukkit.entity.Player
 import red.man10.realestate.Plugin
+import red.man10.realestate.region.City
 import red.man10.realestate.region.Region
+import red.man10.realestate.util.Logger
 import red.man10.realestate.util.MySQLManager
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -84,9 +86,9 @@ class User(val uuid: UUID,val region:Region) {
         }
     }
 
-    var status = "Share"
-    var isRent = false
-    var paid = LocalDateTime.now()
+    var status = "Share" //Share:通常 Lock:賃料を払えず、土地を使えない
+    var isRent = false //賃料を徴収するか
+    var paid = LocalDateTime.now() //最後に賃料を支払った日時
 
 
 
@@ -127,16 +129,37 @@ class User(val uuid: UUID,val region:Region) {
         userMap.remove(Pair(uuid,region.id))
     }
 
+    //賃料を変更する。0円にすると徴収をやめる
+    fun changeRent(rent: Double){
+        rentAmount = rent
+        isRent = rent > 0.0
+        //徴収をやめると支払いでは解除されなくなるので、ここでロックを解除する
+        if (!isRent)status = "Share"
+        asyncSave()
+    }
+
+    //賃料を住人の口座から引き落とし、オーナーの口座に入金する
     fun payRent(){
         if (!isRent)return
 
-        if (!Plugin.bank.withdraw(uuid,rentAmount,"Man10RealEstate Rent","賃料の支払い")){
-            status = "Lock"
-        }else{
-            paid = LocalDateTime.now()
-            val region = Region.regionMap[region.id]
-            if (region?.ownerUUID != null){
-                Plugin.bank.deposit(region.ownerUUID!!,rentAmount,"Man10RealEstate Rent","賃料の支払い")
+        val result = Plugin.bank.tryWithdraw(uuid,rentAmount,"Man10RealEstate Rent","賃料の支払い")
+
+        when{
+            result.success ->{
+                paid = LocalDateTime.now()
+                status = "Share"
+                val ownerUUID = Region.regionMap[region.id]?.ownerUUID
+                if (ownerUUID != null){
+                    Plugin.bank.deposit(ownerUUID,rentAmount,"Man10RealEstate Rent","賃料の支払い")
+                }
+            }
+
+            City.isUnpayable(result) -> status = "Lock"
+
+            //Bankの障害などは住人の責任ではないので、ロックせずに次の支払日を待つ
+            else ->{
+                Logger.logger(uuid,"賃料の支払いエラー 賃料:$rentAmount 理由:${result.errorMessage} requestId:${result.requestId}",region.id)
+                return
             }
         }
 
