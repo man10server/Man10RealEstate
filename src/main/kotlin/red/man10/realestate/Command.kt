@@ -30,6 +30,7 @@ import red.man10.realestate.util.Utility.sendMessage
 import java.util.*
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.logging.Level
 
 object Command:CommandExecutor {
 
@@ -151,6 +152,12 @@ object Command:CommandExecutor {
 
                     val id = args[1].toIntOrNull()?:return false
 
+
+                    //削除済みの土地でも、ブックマークの解除はできるようにする
+                    if (!Region.regionMap.containsKey(id) && Bookmark.bookmarkMap[sender.uniqueId]?.contains(id) != true){
+                        sendMessage(sender,"§c§l指定したIDの土地は存在しません")
+                        return true
+                    }
 
                     Bookmark.changeBookmark(sender,id)
 
@@ -363,6 +370,8 @@ object Command:CommandExecutor {
                 "settp" ->{
                     if (!sender.hasPermission(USER))return true
 
+                    if (args.size != 2)return false
+
                     val id = args[1].toIntOrNull()?:return false
 
                     if (!Utility.hasRegionPermission(sender, id))return false
@@ -393,10 +402,10 @@ object Command:CommandExecutor {
 
                     if (!Utility.hasRegionPermission(sender, id))return false
 
-                    val rent = args[3].toDoubleOrNull()
+                    val rent = Utility.parseAmount(args[3])
                     val p = Bukkit.getPlayer(args[2])
 
-                    if (rent == null || rent< 0.0 || rent == -0.0){
+                    if (rent == null){
                         sendMessage(sender,"金額の設定に問題があります！")
                         return true
                     }
@@ -424,11 +433,15 @@ object Command:CommandExecutor {
                     if (args.size != 3)return false
 
                     val id = args[1].toIntOrNull()?:return false
-                    val status = args[2]
+                    val status = Region.Status.entries.firstOrNull { it.name.equals(args[2],true) }
                     val rg = Region.regionMap[id]?:return false
 
+                    if (status == null){
+                        sendMessage(sender,"§c§l不正なステータスです。指定可能: ${Region.Status.entries.joinToString(",") { it.name }}")
+                        return true
+                    }
 
-                    rg.setStatus(sender,Region.Status.valueOf(status))
+                    rg.setStatus(sender,status)
                     rg.asyncSave()
 
                     return true
@@ -443,16 +456,14 @@ object Command:CommandExecutor {
 
                     if (args.size != 3)return false
 
-                    if (!NumberUtils.isNumber(args[2]))return false
-
                     val id = args[1].toIntOrNull()?:return false
                     val rg = Region.regionMap[id]?:return false
 
                     if (!Utility.hasRegionPermission(sender, id))return false
 
-                    val price = args[2].toDoubleOrNull()
+                    val price = Utility.parseAmount(args[2])
 
-                    if (price==null || price <0.0 || price == -0.0){
+                    if (price==null){
                         sendMessage(sender,"§c§l金額の設定に問題があります！")
                         return false
                     }
@@ -580,7 +591,7 @@ object Command:CommandExecutor {
                         return false
                     }
 
-                    rg.initialize(tax = rg.data.tax)
+                    rg.initialize()
 
                     sendMessage(sender,"§c§l手放しました")
                 }
@@ -775,7 +786,12 @@ object Command:CommandExecutor {
                         return true
                     }
 
-                    val id = args[1].toInt()
+                    val id = args[1].toIntOrNull()
+
+                    if (id == null){
+                        sendMessage(sender,"§c§l数字を入力してください")
+                        return true
+                    }
 
                     sendMessage(sender,"${id}の設定")
                     sender.sendMessage(text("§b§n金額の設定")
@@ -805,12 +821,13 @@ object Command:CommandExecutor {
 
                     if (isRg){
 
-                        if (!NumberUtils.isNumber(args[2])){
+                        val id = args[2].toIntOrNull()
+
+                        if (id == null){
                             sendMessage(sender,"§c§l数字を入力してください")
                             return true
                         }
 
-                        val id = args[2].toInt()
                         val rg = Region.regionMap[id]
 
                         if (rg == null){
@@ -957,8 +974,6 @@ object Command:CommandExecutor {
                         return true
                     }
 
-                    if (!NumberUtils.isNumber(args[2]))return true
-
                     val isRg = args[1] == "rg"
 
                     val meta = wand.itemMeta
@@ -974,14 +989,12 @@ object Command:CommandExecutor {
 
                     if (isRg){
 
-                        val id = args[2].toInt()
-                        val rg = Region.regionMap[id]
+                        val rg = args[2].toIntOrNull()?.let { Region.regionMap[it] }
 
                         if (rg == null){
                             sendMessage(sender,"§c§l存在しない土地です！")
                             return true
                         }
-
                         rg.startPosition = startPosition
                         rg.endPosition = endPosition
 
@@ -1021,21 +1034,13 @@ object Command:CommandExecutor {
                             sendMessage(sender,"§a§l設定完了！")
                         }
                         else{
-                            if(isRunning.get()){
-                                sendMessage(sender,"§c§l現在別の処理が走っています")
-                                return true
-                            }
-                            isRunning.set(true)
-                            sendMessage(sender,"§a§l設定変更中...")
-                            async.execute {
+                            runBulkChange(sender) {
                                 City.getPartialMatchCities(args[2]).forEach { city ->
                                     Region.regionMap.filter { it.value.data.city == city.cityId }.forEach { (i, region) ->
                                         region.data.tax = tax
                                         region.asyncSave()
                                     }
                                 }
-                                isRunning.set(false)
-                                sendMessage(sender,"§a§l設定完了！")
                             }
                         }
                         return true
@@ -1050,19 +1055,11 @@ object Command:CommandExecutor {
                             return false
                         }
 
-                        if(isRunning.get()){
-                            sendMessage(sender,"§c§l現在別の処理が走っています")
-                            return true
-                        }
-                        isRunning.set(true)
-                        sendMessage(sender,"§a§l設定変更中...")
-                        async.execute {
+                        runBulkChange(sender) {
                             cities.forEach { city ->
                                 city.data.tax = tax
                                 city.asyncSave()
                             }
-                            isRunning.set(false)
-                            sendMessage(sender, "§a§l設定完了！")
                         }
                         return true
                     }
@@ -1075,14 +1072,26 @@ object Command:CommandExecutor {
 
                 "init" ->{
 
+                    val price = args.getOrNull(2)?.let { Utility.parseAmount(it) }
+                    if (price == null){
+                        sendMessage(sender,"/mreop init <id/city名> <price>")
+                        return true
+                    }
+
                     val id = args[1].toIntOrNull()
-                    val price =  args[2].toDouble()
                     if(id!=null) {
                         val rg = Region.regionMap[id] ?: return false
                         rg.initialize(Region.Status.ON_SALE, price)
                     }
                     else{
-                        City.getPartialMatchCities(args[2]).forEach { city->
+                        val cities = City.getPartialMatchCities(args[1])
+
+                        if (cities.isEmpty()){
+                            sendMessage(sender,"存在しない都市")
+                            return false
+                        }
+
+                        cities.forEach { city->
                             Region.regionMap.filter { it.value.data.city==city.cityId }.forEach { (i,region) ->
                                 sender.sendMessage("§aID${i}の土地を初期化")
                                 region.initialize(Region.Status.ON_SALE,price)
@@ -1137,6 +1146,8 @@ object Command:CommandExecutor {
 
                     if (sender !is Player)return false
 
+                    if (args.size != 2)return false
+
                     val uuid = Bukkit.getPlayer(args[1])?.uniqueId
 
                     if (uuid==null){
@@ -1184,36 +1195,27 @@ object Command:CommandExecutor {
 
 
                     if (args.size != 3)return false
-                    if (!NumberUtils.isNumber(args[2]))return false
 
                     val cities=City.getPartialMatchCities(args[1])
-                    val max= args[2].toInt()
+                    val max= args[2].toIntOrNull()?:return false
 
                     if (cities.isEmpty()){
                         sendMessage(sender,"存在しない都市")
                         return false
                     }
 
-                    if(isRunning.get()){
-                        sendMessage(sender,"§c§l現在別の処理が走っています")
-                        return true
-                    }
-
-                    isRunning.set(true)
-                    sendMessage(sender,"§a§l設定変更中...")
-
-                    async.execute {
+                    runBulkChange(sender) {
                         cities.forEach { city ->
 
                             city.data.maxUser = max
                             city.asyncSave()
                         }
-                        isRunning.set(false)
-                        sendMessage(sender, "§a§l設定完了！")
                     }
                 }
 
                 "remit" ->{//mreop remit <id>
+
+                    if (args.size != 2)return false
 
                     val id = args[1].toIntOrNull()
 
@@ -1236,13 +1238,7 @@ object Command:CommandExecutor {
                     }
                     else{
 
-                        if(isRunning.get()){
-                            sendMessage(sender,"§c§l現在別の処理が走っています")
-                            return true
-                        }
-                        isRunning.set(true)
-                        sendMessage(sender,"§a§l設定変更中...")
-                        async.execute {
+                        runBulkChange(sender) {
                             City.getPartialMatchCities(args[1]).forEach { city ->
                                 Region.regionMap.filter { it.value.data.city == city.cityId }.forEach { (i, region) ->
 
@@ -1261,8 +1257,6 @@ object Command:CommandExecutor {
                                     }
                                 }
                             }
-                            isRunning.set(false)
-                            sendMessage(sender,"§a§l設定完了")
                         }
                     }
 
@@ -1272,58 +1266,38 @@ object Command:CommandExecutor {
                 "buyscore" ->{
 
                     if (args.size != 3)return false
-                    if (!NumberUtils.isNumber(args[2]))return false
-
-
 
                     val cities = City.getPartialMatchCities(args[1])
-                    val score= args[2].toInt()
+                    val score= args[2].toIntOrNull()?:return false
 
                     if (cities.isEmpty()){
                         sendMessage(sender,"存在しない都市")
                         return false
                     }
-                    if(isRunning.get()){
-                        sendMessage(sender,"§c§l現在別の処理が走っています")
-                        return true
-                    }
-                    isRunning.set(true)
-                    sendMessage(sender,"§a§l設定変更中...")
-                    async.execute {
+                    runBulkChange(sender) {
                         cities.forEach { city ->
                             city.data.ownerScore = score
                             city.asyncSave()
                         }
-                        isRunning.set(false)
-                        sendMessage(sender, "§a§l設定完了！")
                     }
                 }
 
                 "livescore" ->{
 
                     if (args.size != 3)return false
-                    if (!NumberUtils.isNumber(args[2]))return false
 
                     val cities = City.getPartialMatchCities(args[1])
-                    val score= args[2].toInt()
+                    val score= args[2].toIntOrNull()?:return false
 
                     if (cities.isEmpty()){
                         sendMessage(sender,"存在しない都市")
                         return false
                     }
-                    if(isRunning.get()){
-                        sendMessage(sender,"§c§l現在別の処理が走っています")
-                        return true
-                    }
-                    isRunning.set(true)
-                    sendMessage(sender,"§a§l設定変更中...")
-                    async.execute {
+                    runBulkChange(sender) {
                         cities.forEach { city ->
                             city.data.liveScore = score
                             city.asyncSave()
                         }
-                        isRunning.set(false)
-                        sendMessage(sender, "§a§l設定完了！")
                     }
                 }
 
@@ -1339,23 +1313,16 @@ object Command:CommandExecutor {
                             val rg = Region.regionMap[id] ?: return false
                             rg.data.defaultPrice = price
                             rg.asyncSave()
+                            sendMessage(sender,"§a§l設定完了！")
                         }
                         else{
-                            if(isRunning.get()){
-                                sendMessage(sender,"§c§l現在別の処理が走っています")
-                                return true
-                            }
-                            isRunning.set(true)
-                            sendMessage(sender,"§a§l設定変更中...")
-                            async.execute {
+                            runBulkChange(sender) {
                                 City.getPartialMatchCities(args[2]).forEach { city ->
                                     Region.regionMap.filter { it.value.data.city == city.cityId }.forEach { (i, region) ->
                                         region.data.defaultPrice = price
                                         region.asyncSave()
                                     }
                                 }
-                                isRunning.set(false)
-                                sendMessage(sender,"§a§l設定完了！")
                             }
                         }
 
@@ -1369,21 +1336,11 @@ object Command:CommandExecutor {
                             sendMessage(sender,"存在しない都市")
                             return false
                         }
-                        if(isRunning.get()){
-                            sendMessage(sender,"§c§l現在別の処理が走っています")
-                            return true
-                        }
-                        isRunning.set(true)
-                        sendMessage(sender,"§a§l設定変更中...")
-
-                        async.execute {
+                        runBulkChange(sender) {
                             cities.forEach { city ->
                                 city.data.defaultPrice = price
                                 city.asyncSave()
                             }
-                            isRunning.set(false)
-
-                            sendMessage(sender, "§a§l設定完了！")
                         }
                         return true
                     }
@@ -1391,6 +1348,8 @@ object Command:CommandExecutor {
                 }
 
                 "denytp" -> { //mreop denytp <id>
+
+                    if (args.size != 2)return false
 
                     val id = args[1].toIntOrNull()?:return false
 
@@ -1411,10 +1370,11 @@ object Command:CommandExecutor {
 
                 "setprice"->{
 
+                    if (args.size != 3)return false
 
                     val id = args[1].toIntOrNull()
-                    val price = args[2].toDoubleOrNull()
-                    if (price==null || price <0.0 || price == -0.0) {
+                    val price = Utility.parseAmount(args[2])
+                    if (price==null) {
                         sendMessage(sender, "§c§l金額の設定に問題があります！")
                         return false
                     }
@@ -1425,21 +1385,13 @@ object Command:CommandExecutor {
                         sendMessage(sender,"§a§l${id}の金額を${args[2]}に変更しました")
                     }
                     else{
-                        if(isRunning.get()){
-                            sendMessage(sender,"§c§l現在別の処理が走っています")
-                            return true
-                        }
-                        isRunning.set(true)
-                        sendMessage(sender,"§a§l設定変更中...")
-                        async.execute {
+                        runBulkChange(sender) {
                             City.getPartialMatchCities(args[1]).forEach { city ->
                                 Region.regionMap.filter { it.value.data.city == city.cityId }.forEach { (_, region) ->
                                     region.price=price
                                     region.asyncSave()
                                 }
                             }
-                            isRunning.set(false)
-                            sendMessage(sender,"§a§l設定完了！")
                         }
 
                     }
@@ -1459,19 +1411,11 @@ object Command:CommandExecutor {
                         return false
                     }
 
-                    if (isRunning.get()) {
-                        sendMessage(sender, "§c§l現在別の処理が走っています")
-                        return true
-                    }
-                    isRunning.set(true)
-                    sendMessage(sender, "§a§l設定変更中...")
-                    async.execute {
+                    runBulkChange(sender) {
                         City.getPartialMatchCities(args[1]).forEach { city ->
                             city.data.regionLimitPerPlayer=limit
                             city.asyncSave()
                         }
-                        isRunning.set(false)
-                        sendMessage(sender, "§a§l設定完了！")
                     }
 
 
@@ -1538,6 +1482,29 @@ object Command:CommandExecutor {
 
 
         return true
+    }
+
+    //複数の土地や都市をまとめて変更する。時間がかかるので非同期で実行し、同時に動くのは1つだけにする
+    private fun runBulkChange(sender:CommandSender,change:()->Unit){
+
+        if (!isRunning.compareAndSet(false,true)){
+            sendMessage(sender,"§c§l現在別の処理が走っています")
+            return
+        }
+
+        sendMessage(sender,"§a§l設定変更中...")
+
+        async.execute {
+            try {
+                change()
+                sendMessage(sender,"§a§l設定完了！")
+            }catch (e:Exception){
+                plugin.logger.log(Level.SEVERE,"Bulk change failed",e)
+                sendMessage(sender,"§c§l設定変更中にエラーが発生しました")
+            }finally {
+                isRunning.set(false)
+            }
+        }
     }
 
     private fun hasPermission(p:Player, permission:String):Boolean{

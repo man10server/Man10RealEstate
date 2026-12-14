@@ -324,14 +324,15 @@ class Region {
         return false
     }
 
-    fun initialize(status: Status = Status.ON_SALE, default: Double? = null,tax:Double=0.0){
+    //土地を手放した状態に戻す。税額・初期価格・テレポート設定は、オーナーではなく土地の設定なので残す
+    fun initialize(status: Status = Status.ON_SALE, default: Double? = null){
         val city = City.where(teleport)?:return
         ownerUUID = null
         ownerName = null
-        price = default?:city.data.defaultPrice
+        price = default?:data.defaultPrice.takeIf { it > 0.0 }?:city.data.defaultPrice
         this.status = status
         this.taxStatus = TaxStatus.SUCCESS
-        this.data = RegionData(false,0.0,tax, city.cityId)
+        this.data = data.copy(city = city.cityId)
         User.asyncDeleteAllRegionUser(id)
         asyncSave()
     }
@@ -431,13 +432,14 @@ class Region {
             return
         }
 
-        if (ownerUUID == player.uniqueId) {
-            Utility.sendMessage(player,"§e§l土地のステータスを${Status.display(newStatus)}に変更しました")
-            this.status=newStatus
+        if(newStatus==Status.LOCK){//OP以外がlockにできないように
+            Utility.sendMessage(player,"§c§lロック状態にすることはできません")
             return
         }
 
-        if(newStatus==Status.LOCK){//OP以外がlockにできないように
+        if (ownerUUID == player.uniqueId) {
+            Utility.sendMessage(player,"§e§l土地のステータスを${Status.display(newStatus)}に変更しました")
+            this.status=newStatus
             return
         }
 
@@ -579,6 +581,10 @@ class Region {
     }
 
     fun teleport(player: Player){
+        if (!teleport.isWorldLoaded){
+            Utility.sendMessage(player,"§c§lこの土地のワールドはこのサーバーにありません")
+            return
+        }
         player.teleport(teleport)
     }
     ///

@@ -58,7 +58,7 @@ class RegionListMenu(p:Player, val page:Int = 0) : MenuFramework(p, LARGE_CHEST_
         }
 
         //next
-        if (inc>=44){
+        if (list.size > (page+1)*45){
             val next = Button(Material.RED_STAINED_GLASS_PANE)
             next.title("次のページへ")
             next.setClickAction{ RegionListMenu(p,page+1).open() }

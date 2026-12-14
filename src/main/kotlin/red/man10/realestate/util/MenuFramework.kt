@@ -49,8 +49,9 @@ open class MenuFramework(val p:Player,private val menuSize: Int, private val tit
 
         fun push(p:Player,menu: MenuFramework){
             val stack = menuStack[p.uniqueId]?: Stack()
+            //同じ種類のメニューが続くのはページ移動か再表示なので、積み重ねずに入れ替える
             if (stack.isNotEmpty() && menu::class == stack.peek()::class){
-                return
+                stack.pop()
             }
             stack.push(menu)
             menuStack[p.uniqueId] = stack
@@ -129,7 +130,8 @@ open class MenuFramework(val p:Player,private val menuSize: Int, private val tit
                 pop(p)//ひとつ前のメニューに戻るためにスタックを一個削除
                 pop(p)?.open()
             }
-            if (e.reason == InventoryCloseEvent.Reason.PLUGIN){
+            //切断や死亡などで閉じた場合も履歴を消す。残すのは、自分で閉じた時(前のメニューに戻る)と別のメニューに移る時だけ
+            if (e.reason != InventoryCloseEvent.Reason.PLAYER && e.reason != InventoryCloseEvent.Reason.OPEN_NEW){
                 menuStack.remove(e.player.uniqueId)
             }
         })
@@ -163,13 +165,18 @@ open class MenuFramework(val p:Player,private val menuSize: Int, private val tit
             }
 
             fun get(item:ItemStack): Button?{
+                return buttonMap[getKey(item)?:return null]
+            }
+
+            fun remove(item:ItemStack){
+                buttonMap.remove(getKey(item)?:return)
+            }
+
+            private fun getKey(item:ItemStack):String?{
 
                 if (!item.hasItemMeta())return null
 
-                val meta = item.itemMeta
-                val key = meta.persistentDataContainer[BUTTON_KEY, PersistentDataType.STRING]?:return null
-
-                return buttonMap[key]
+                return item.itemMeta.persistentDataContainer[BUTTON_KEY, PersistentDataType.STRING]
             }
 
             fun isButton(item:ItemStack):Boolean{
@@ -324,6 +331,9 @@ open class MenuFramework(val p:Player,private val menuSize: Int, private val tit
         fun closeEvent(e:InventoryCloseEvent){
 
             if (e.player !is Player)return
+
+            //メニューは開くたびに作り直すので、閉じたメニューのボタンはもう使われない
+            e.inventory.contents.forEach { item -> item?.let { Button.remove(it) } }
 
             val menu = peek(e.player as Player) ?:return
 

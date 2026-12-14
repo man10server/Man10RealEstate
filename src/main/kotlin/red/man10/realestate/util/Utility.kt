@@ -60,6 +60,11 @@ object Utility {
         return String.format("%,.0f",double)
     }
 
+    //金額として使える0以上の数値だけを返し、それ以外(負の数・NaN・無限大・数値でない文字)はnullを返す。0.0を足すのは-0.0を0.0にするため
+    fun parseAmount(text: String):Double?{
+        return text.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }?.plus(0.0)
+    }
+
     //プレイヤーが所持している土地がある都市の名前を返す
     fun playerLivedCities(player:Player):ArrayList<String>{
         val cities=ArrayList<String>()
