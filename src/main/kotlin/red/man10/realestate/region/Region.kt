@@ -139,6 +139,27 @@ class Region {
             }
         }
 
+        //返却日時を過ぎた土地を返却する。サーバーが止まっている間に過ぎた土地も、起動した後に返却される
+        fun endExpiredLeases(){
+            if (!finishLoading.get())return
+            val now = System.currentTimeMillis()
+
+            //他のサーバーの土地は、そのサーバーが返却する
+            regionMap.values.filter { it.server == Plugin.serverName }.forEach { rg ->
+                val endAt = rg.data.lease?.endAt
+                if (endAt == null || endAt > now)return@forEach
+
+                val borrower = rg.ownerUUID
+                rg.endLease()
+
+                if (borrower == null)return@forEach
+                Logger.logger(borrower,"貸し出し期間が終わったため返却 返却日時:${Lease.formatDate(endAt)}",rg.id)
+                Bukkit.getPlayer(borrower)?.let {
+                    Utility.sendMessage(it,"§e§l借りている土地(ID:${rg.id})は、期間が終わったため返却されました")
+                }
+            }
+        }
+
         fun create(pos1:Triple<Int,Int,Int>,pos2:Triple<Int,Int,Int>,name:String,price:Double,tp:Location,p:Player):Int{
 
             val data = RegionData(false,0.0,0.0,City.where(tp)?.cityId)

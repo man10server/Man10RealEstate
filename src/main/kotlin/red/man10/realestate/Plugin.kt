@@ -55,6 +55,7 @@ class Plugin : JavaPlugin(), Listener {
         var otherMREServers = listOf<String>()
 
         private const val LOAD_RETRY_SECONDS = 30L
+        private const val LEASE_CHECK_SECONDS = 10L
         private val isLoadRetryScheduled = AtomicBoolean(false)
 
         fun loadRegionsAndUsers(){
@@ -118,6 +119,11 @@ class Plugin : JavaPlugin(), Listener {
 
 
         runDailyTask()
+
+        //土地を借りる処理や読み込みと重ならないように、それらと同じスレッドで行う
+        server.scheduler.runTaskTimer(this, Runnable {
+            async.execute { Region.endExpiredLeases() }
+        }, LEASE_CHECK_SECONDS*20, LEASE_CHECK_SECONDS*20)
     }
 
     override fun onDisable() { // Plugin shutdown logic
