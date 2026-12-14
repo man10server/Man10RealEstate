@@ -3,6 +3,7 @@ package red.man10.realestate.region
 import com.google.gson.Gson
 import org.bukkit.Bukkit
 import org.bukkit.Location
+import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
 import red.man10.realestate.Command
 import red.man10.realestate.Plugin
@@ -160,9 +161,10 @@ class Region {
             }
         }
 
-        fun create(pos1:Triple<Int,Int,Int>,pos2:Triple<Int,Int,Int>,name:String,price:Double,tp:Location,p:Player):Int{
+        fun create(pos1:Triple<Int,Int,Int>,pos2:Triple<Int,Int,Int>,name:String,price:Double,tp:Location,p:Player,
+                   lease:Lease? = null):Int{
 
-            val data = RegionData(false,0.0,0.0,City.where(tp)?.cityId)
+            val data = RegionData(false,0.0,0.0,City.where(tp)?.cityId,lease)
 
             val query = "INSERT INTO region " +
                     "(server, world, name, status, price, " +
@@ -239,6 +241,10 @@ class Region {
     //購入できる土地か。貸し出し用の土地は、状態が販売中でも購入はできない
     val isForSale:Boolean
         get() = status == Status.ON_SALE && data.lease == null
+
+    //借りられる土地か
+    val isForLease:Boolean
+        get() = status == Status.ON_SALE && ownerUUID == null && data.lease?.hasPrice == true
 
     //建築できない条件で貸し出している土地か。借りている人と住人も、ブロックや額縁を変更できない
     val isBuildProhibited:Boolean
@@ -413,7 +419,7 @@ class Region {
             data.lease == null -> "この土地は貸し出されていません！"
             //他のサーバーの土地は、借りられているかどうかが最新とは限らない
             server != Plugin.serverName -> "この土地があるサーバーで借りてください"
-            ownerUUID != null || status != Status.ON_SALE -> "この土地は現在借りられません！"
+            !isForLease -> "この土地は現在借りられません！"
             else -> return true
         }
         Utility.sendMessage(p,"§c§l$reason")
@@ -432,6 +438,28 @@ class Region {
         }
         Utility.sendMessage(p,"§c§l$reason")
         return false
+    }
+
+    //貸し出しの設定を変えられる土地か。変えられない場合は、理由を送る
+    fun canEditLease(sender: CommandSender):Boolean{
+        val reason = when{
+            data.lease == null -> "貸し出し用の土地ではありません"
+            server != Plugin.serverName -> "この土地があるサーバー(${server})で実行してください"
+            ownerUUID != null -> "借りている人がいるので、変更できません"
+            else -> return true
+        }
+        Utility.sendMessage(sender,"§c§l$reason")
+        return false
+    }
+
+    //貸し出しの設定を変える。確認してから変えるまでの間に借りられないように、Plugin.asyncで実行する
+    fun changeLease(sender: CommandSender,change: (Lease)->Lease):Boolean{
+
+        if (!canEditLease(sender))return false
+
+        data.lease = change(data.lease?:return false)
+        asyncSave()
+        return true
     }
 
     //貸し出し用の土地を、次の人が借りられる状態に戻す。置かれたブロックやアイテムはそのまま残す
@@ -514,11 +542,11 @@ class Region {
         return true
     }
 
+    //都市で決めている、住人の上限。都市が見つからない土地には住人を追加できない
+    fun cityMaxUser():Int = getCity()?.data?.maxUser?.coerceAtLeast(0)?:0
+
     //住人の上限。貸し出し用の土地では土地ごとに設定できるが、都市の上限は超えない
-    fun maxUser():Int{
-        val cityMax = getCity()?.data?.maxUser?:-1
-        return data.lease?.maxUser?.coerceAtMost(cityMax)?:cityMax
-    }
+    fun maxUser():Int = data.lease?.maxUser?.coerceAtMost(cityMaxUser())?:cityMaxUser()
 
     fun addUser(player:Player){
 
@@ -617,7 +645,7 @@ class Region {
     fun displayStatus():String{
         if (data.lease == null)return formatStatus(status)
         return when(status){
-            Status.ON_SALE -> "貸出受付中"
+            Status.ON_SALE -> if (isForLease) "貸出受付中" else "貸出準備中"
             Status.PROTECTED -> "貸出中"
             else -> formatStatus(status)
         }
@@ -671,7 +699,7 @@ class Region {
             )
         }
 
-        if (lease != null && ownerUUID == null && status == Status.ON_SALE){
+        if (lease != null && isForLease){
             Utility.sendClickMessage(
                 p,
                 "§a§l§n[土地を借りる！]",
