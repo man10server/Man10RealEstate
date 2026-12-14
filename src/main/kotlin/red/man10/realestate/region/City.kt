@@ -239,14 +239,14 @@ class City constructor(val cityId:String){
             if (rg.taxStatus == Region.TaxStatus.FREE)return 0.0
             val city = where(rg.teleport)?:return 0.0
 
-            if (rg.data.tax != 0.0) return rg.data.tax
-
             val width = rg.startPosition.first.coerceAtLeast(rg.endPosition.first) - rg.startPosition.first.coerceAtMost(rg.endPosition.first) + 1
             val height = rg.startPosition.third.coerceAtLeast(rg.endPosition.third) - rg.startPosition.third.coerceAtMost(rg.endPosition.third) + 1
 
             //WARN系(滞納)はペナルティ税額、それ以外(SUCCESS/ERROR)は通常税額
             val penalized = applyPenalty && (rg.taxStatus == Region.TaxStatus.WARN || rg.taxStatus == Region.TaxStatus.WARN_ERROR)
-            return if (penalized) width * height * city.data.tax * Plugin.penalty else width * height * city.data.tax
+            //土地に個別の税額があればそれを使い、無ければ面積と都市の税額から計算する
+            val baseTax = if (rg.data.tax != 0.0) rg.data.tax else width * height * city.data.tax
+            return if (penalized) baseTax * Plugin.penalty else baseTax
         }
     }
 
