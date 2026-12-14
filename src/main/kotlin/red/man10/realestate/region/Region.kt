@@ -427,7 +427,7 @@ class Region {
             lease == null || ownerUUID != p.uniqueId -> "あなたが借りている土地ではありません！"
             server != Plugin.serverName -> "この土地があるサーバーで延長してください"
             status == Status.LOCK -> "ロックされている土地は延長できません"
-            lease.maxCount() < 1 -> "延長できるのは、残り期間と合わせて${lease.unit.maxCount}${lease.unit.label}までです"
+            lease.selectableCounts().isEmpty() -> "延長できるのは、残り期間と合わせて${lease.maxCount}${lease.unit.label}までです"
             else -> return true
         }
         Utility.sendMessage(p,"§c§l$reason")
@@ -514,6 +514,12 @@ class Region {
         return true
     }
 
+    //住人の上限。貸し出し用の土地では土地ごとに設定できるが、都市の上限は超えない
+    fun maxUser():Int{
+        val cityMax = getCity()?.data?.maxUser?:-1
+        return data.lease?.maxUser?.coerceAtMost(cityMax)?:cityMax
+    }
+
     fun addUser(player:Player){
 
         if(player.uniqueId==ownerUUID){
@@ -521,7 +527,7 @@ class Region {
             return
         }
 
-        if(getUserList().size < (getCity()?.data?.maxUser ?: -1)){
+        if(getUserList().size < maxUser()){
             User(player.uniqueId,this)
                     .asyncSave()
 
@@ -634,7 +640,9 @@ class Region {
             if (ownerUUID != null)Utility.sendMessage(p, "§a借りている人:${ownerName}")
             lease.displayEndAt()?.let { Utility.sendMessage(p, "§a返却日時:$it") }
             Utility.sendMessage(p, "§a料金:${lease.displayPrice()}")
+            Utility.sendMessage(p, "§a貸出期間:${lease.displayPeriod()}")
             Utility.sendMessage(p, "§a建築:${lease.displayCanBuild()}")
+            Utility.sendMessage(p, "§a住人:${maxUser()}人まで")
         }
         if (taxStatus == Region.TaxStatus.WARN){
             Utility.sendMessage(p, "§c§l税金が未払いです")
