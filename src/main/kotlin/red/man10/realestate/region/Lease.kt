@@ -17,13 +17,15 @@ data class Lease(
     val price: Double = 0.0,
     //falseなら、借りている人と住人は建築できない
     val canBuild: Boolean = false,
-    //一度に借りられる期間。単位はunitによる
+    //続けて借りられる期間。最大は延長した分も含む。単位はunitによる
     val minCount: Int = 1,
     val maxCount: Int = unit.defaultMaxCount,
     //返却した人が、同じ土地を次に借りられるまでの期間。単位はunitによる。0ならすぐに借りられる
     val waitCount: Int = 0,
     //借りている人が追加できる住人の数
     val maxUser: Int = 10,
+    //今借りている人が、延長した分も含めて借りた期間の合計。単位はunitによる。誰も借りていない時は0
+    val leasedCount: Int = 0,
     //返却日時(エポックミリ秒)。誰も借りていない時はnull
     val endAt: Long? = null
 ){
@@ -88,12 +90,9 @@ data class Lease(
 
     /**
      * 借りる時、または延長する時に選べる期間
-     * 延長は1から選べるが、重ねても上限を超えないように、残り期間と合わせてmaxCountまでにする。延長できなければ空になる
+     * 延長は1から選べるが、延長を繰り返して借り続けられないように、借り始めてからの合計でmaxCountまでにする。延長できなければ空になる
      */
-    fun selectableCounts():IntRange{
-        if (endAt == null)return minCount..maxCount
-        return 1..((maxCount * unit.millis - remainingMillis) / unit.millis).toInt()
-    }
+    fun selectableCounts():IntRange = if (isLeased) 1..maxCount - leasedCount else minCount..maxCount
 
     fun displayPrice():String = if (hasPrice) "1${unit.label}あたり${Utility.format(price)}円" else "未設定"
 

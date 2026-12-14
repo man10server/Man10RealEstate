@@ -618,7 +618,7 @@ class Region {
             lease == null || ownerUUID != p.uniqueId -> "あなたが借りている土地ではありません！"
             server != Plugin.serverName -> "この土地があるサーバーで延長してください"
             status == Status.LOCK -> "ロックされている土地は延長できません"
-            lease.selectableCounts().isEmpty() -> "延長できるのは、残り期間と合わせて${lease.maxCount}${lease.unit.label}までです"
+            lease.selectableCounts().isEmpty() -> "これ以上は延長できません。続けて借りられるのは、延長を含めて${lease.maxCount}${lease.unit.label}までです"
             else -> null
         })
     }
@@ -693,7 +693,10 @@ class Region {
             return false
         }
 
-        val lease = confirmedLease.copy(endAt = confirmedLease.endAtAfter(count))
+        val lease = confirmedLease.copy(
+            leasedCount = confirmedLease.leasedCount + count,
+            endAt = confirmedLease.endAtAfter(count)
+        )
         data.lease = lease
         Logger.logger(p,"$log 期間:$count${lease.unit.label} 料金:$total 返却日時:${lease.displayEndAt()}",id)
         return true
@@ -762,7 +765,7 @@ class Region {
         ownerName = null
         //運営がロックした土地は、返却されてもロックしたままにする
         if (status != Status.LOCK)status = Status.ON_SALE
-        data.lease = data.lease?.copy(endAt = null)
+        data.lease = data.lease?.copy(leasedCount = 0,endAt = null)
         User.asyncDeleteAllRegionUser(id)
         asyncSave()
     }
