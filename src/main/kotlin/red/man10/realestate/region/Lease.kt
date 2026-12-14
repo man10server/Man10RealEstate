@@ -5,6 +5,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
+import kotlin.math.floor
 
 /**
  * 貸し出し用の土地(時間貸・日数貸)の設定
@@ -34,6 +35,12 @@ data class Lease(
         fun formatDate(epochMillis: Long):String{
             return Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).format(dateFormat)
         }
+    }
+
+    //今返却した場合の、残り期間分の料金(1円未満は切り捨て)
+    fun refundPrice():Double{
+        val remaining = ((endAt?:return 0.0) - System.currentTimeMillis()).coerceAtLeast(0)
+        return floor(price * remaining / unit.millis)
     }
 
     val hasPrice:Boolean

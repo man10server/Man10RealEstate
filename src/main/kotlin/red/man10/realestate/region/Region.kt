@@ -440,12 +440,12 @@ class Region {
         return false
     }
 
-    //貸し出しの設定を変えられる土地か。変えられない場合は、理由を送る
+    //運営が設定の変更や削除をできる、貸し出し用の土地か。できない場合は、理由を送る
     fun canEditLease(sender: CommandSender):Boolean{
         val reason = when{
             data.lease == null -> "貸し出し用の土地ではありません"
             server != Plugin.serverName -> "この土地があるサーバー(${server})で実行してください"
-            ownerUUID != null -> "借りている人がいるので、変更できません"
+            ownerUUID != null -> "借りている人がいるので、実行できません。強制的に返却させるには /mreop reset lease $id を使ってください"
             else -> return true
         }
         Utility.sendMessage(sender,"§c§l$reason")
@@ -460,6 +460,44 @@ class Region {
         data.lease = change(data.lease?:return false)
         asyncSave()
         return true
+    }
+
+    /**
+     * 借りている人がいる土地を、運営が強制的に返却させる。残り期間の料金は返金する
+     * 返金に失敗した場合は、もう一度実行できるように、借りられている状態のままにする
+     */
+    @Synchronized
+    fun cancelLease(sender: CommandSender){
+
+        val lease = data.lease
+        val borrower = ownerUUID
+        if (lease == null){
+            Utility.sendMessage(sender,"§c§l貸し出し用の土地ではありません")
+            return
+        }
+        if (server != Plugin.serverName){
+            Utility.sendMessage(sender,"§c§lこの土地があるサーバー(${server})で実行してください")
+            return
+        }
+        if (borrower == null){
+            Utility.sendMessage(sender,"§c§l借りている人がいない土地です")
+            return
+        }
+
+        val borrowerName = ownerName
+        val refund = lease.refundPrice()
+        if (refund > 0.0 && !Plugin.vault.deposit(borrower,refund)){
+            Utility.sendMessage(sender,"§c§l借りている人に返金できなかったため、返却させませんでした")
+            return
+        }
+
+        endLease()
+
+        Logger.logger(borrower,"運営が強制的に返却 実行者:${sender.name} 返金:$refund 返却日時:${lease.displayEndAt()}",id)
+        Utility.sendMessage(sender,"§a§lID${id}を返却させました。${borrowerName}に${Utility.format(refund)}円を返金しました")
+        Bukkit.getPlayer(borrower)?.let {
+            Utility.sendMessage(it,"§e§l借りている土地(ID:${id})は、運営によって返却されました。残り期間の料金${Utility.format(refund)}円を返金しました")
+        }
     }
 
     //貸し出し用の土地を、次の人が借りられる状態に戻す。置かれたブロックやアイテムはそのまま残す
@@ -481,7 +519,7 @@ class Region {
         price = default?:data.defaultPrice.takeIf { it > 0.0 }?:city.data.defaultPrice
         this.status = status
         this.taxStatus = TaxStatus.SUCCESS
-        this.data = data.copy(city = city.cityId,lease = data.lease?.copy(endAt = null))
+        this.data = data.copy(city = city.cityId)
         User.asyncDeleteAllRegionUser(id)
         asyncSave()
     }
