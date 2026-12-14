@@ -3,7 +3,9 @@ package red.man10.realestate.region.user
 import org.bukkit.Bukkit
 import org.bukkit.entity.Player
 import red.man10.realestate.Plugin
+import red.man10.realestate.region.City
 import red.man10.realestate.region.Region
+import red.man10.realestate.util.Logger
 import red.man10.realestate.util.MySQLManager
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -139,14 +141,24 @@ class User(val uuid: UUID,val region:Region) {
     fun payRent(){
         if (!isRent)return
 
-        if (!Plugin.bank.withdraw(uuid,rentAmount,"Man10RealEstate Rent","賃料の支払い")){
-            status = "Lock"
-        }else{
-            paid = LocalDateTime.now()
-            status = "Share"
-            val region = Region.regionMap[region.id]
-            if (region?.ownerUUID != null){
-                Plugin.bank.deposit(region.ownerUUID!!,rentAmount,"Man10RealEstate Rent","賃料の支払い")
+        val result = Plugin.bank.tryWithdraw(uuid,rentAmount,"Man10RealEstate Rent","賃料の支払い")
+
+        when{
+            result.success ->{
+                paid = LocalDateTime.now()
+                status = "Share"
+                val region = Region.regionMap[region.id]
+                if (region?.ownerUUID != null){
+                    Plugin.bank.deposit(region.ownerUUID!!,rentAmount,"Man10RealEstate Rent","賃料の支払い")
+                }
+            }
+
+            City.isUnpayable(result) -> status = "Lock"
+
+            //Bankの障害などは住人の責任ではないので、ロックせずに次の支払日を待つ
+            else ->{
+                Logger.logger(uuid,"賃料の支払いエラー 賃料:$rentAmount 理由:${result.errorMessage} requestId:${result.requestId}",region.id)
+                return
             }
         }
 

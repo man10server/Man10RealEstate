@@ -215,6 +215,9 @@ class City constructor(val cityId:String){
             }
         }
 
+        //Bankの障害などではなく、本人が支払えないために断られたか
+        fun isUnpayable(result: BankTransactionResult):Boolean = result.problem?.code in UNPAYABLE_CODES
+
         //Bankに接続できない時は出金を送らない。送っていなければ、後で再徴収しても二重にならない
         private fun withdrawTax(uuid: UUID,amount: Double,displayNote: String):BankTransactionResult{
             if (Plugin.bank.getBalanceOrNull(uuid) == null)return BankTransactionResult.unavailable()
