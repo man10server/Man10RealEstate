@@ -434,6 +434,13 @@ object Command:CommandExecutor {
 
                     val user = User.get(p,id)?:return false
                     val rg = Region.regionMap[id]?:return false
+
+                    //全権限を持つ住人が、自分の賃料を下げられないようにする
+                    if (rg.ownerUUID != sender.uniqueId && !sender.hasPermission(OP)){
+                        sendMessage(sender,"§c§l賃料を変更できるのは、土地のオーナーだけです")
+                        return true
+                    }
+
                     val confirmKey = Pair(p.uniqueId,id)
 
                     //住人の負担が増えない変更は、承認なしですぐに反映する
