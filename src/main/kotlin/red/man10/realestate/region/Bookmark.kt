@@ -28,7 +28,14 @@ object Bookmark {
     }
 
     fun changeBookmark(p:Player,id:Int){
-        if (bookmarkMap[p.uniqueId]?.contains(id) == false){
+        val list = bookmarkMap[p.uniqueId]
+        if (list == null){
+            Utility.sendMessage(p,"§c§lブックマークを読み込めていません。少し待ってからもう一度お試しください")
+            asyncLoadBookmark(p)
+            return
+        }
+
+        if (!list.contains(id)){
             Utility.sendMessage(p,"ブックマークしました！")
             addBookmark(p,id)
         }else{
