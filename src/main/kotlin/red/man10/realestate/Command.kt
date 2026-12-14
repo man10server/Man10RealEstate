@@ -122,7 +122,7 @@ object Command:CommandExecutor {
 
                     val rg = Region.regionMap[id]?:return false
 
-                    if (rg.status != Region.Status.ON_SALE){
+                    if (!rg.isForSale){
                         sendMessage(sender,"§c§lこの土地は販売されていません！")
                         return false
                     }
@@ -655,6 +655,8 @@ object Command:CommandExecutor {
                     §e§l/mreop editcity <city> : 指定都市の編集コマンド一覧を表示する"
                     §e§l/mreop editrg <city> : 指定リージョンの編集コマンド一覧を表示する"
                     §e§l/mreop denytp <regionID> : 指定リージョンのmre tpの規制を編集"
+                    §e§l/mreop lease <regionID> <hour/day> <料金> <建築の可否(true/false)> : 指定リージョンを時間貸/日数貸にする
+                    §e§l/mreop lease <regionID> off : 指定リージョンを通常の土地に戻す
                     §e§l/mreop reloadCityData <regionID/all> : 指定リージョンの所属している土地情報をリロードする"
                     §e§l/mreop citylimit <city名> <数字> : 指定都市の所持数上限を設定する"
                     §e§l/mreop payTaxFromWarnRegion : 手動で滞納税金を徴収する"
@@ -801,6 +803,8 @@ object Command:CommandExecutor {
                         .clickEvent(ClickEvent.suggestCommand("/mreop tax rg $id ")))
                     sender.sendMessage(text("§b§nテレポート拒否")
                         .clickEvent(ClickEvent.runCommand("/mreop denytp $id")))
+                    sender.sendMessage(text("§b§n時間貸・日数貸の設定")
+                        .clickEvent(ClickEvent.suggestCommand("/mreop lease $id ")))
                     sender.sendMessage(text("§b§n免税")
                         .clickEvent(ClickEvent.runCommand("/mreop remit $id")))
                     sender.sendMessage(text("§c§n初期化")
@@ -1367,6 +1371,23 @@ object Command:CommandExecutor {
                 }
 
 
+                "lease" ->{//mreop lease <id> <hour/day> <料金> <建築の可否> または mreop lease <id> off
+
+                    val rg = args.getOrNull(1)?.toIntOrNull()?.let { Region.regionMap[it] }
+                    val isOff = args.size == 3 && args[2] == "off"
+                    val lease = if (args.size == 5) parseLease(args[2],args[3],args[4]) else null
+
+                    if (rg == null || (!isOff && lease == null)){
+                        sendMessage(sender,"§c§l/mreop lease <土地のID> <hour/day> <料金> <建築の可否(true/false)>")
+                        sendMessage(sender,"§c§l/mreop lease <土地のID> off")
+                        return true
+                    }
+
+                    //土地を借りる処理も同じスレッドで動くので、確認してから変更するまでの間に借りられることはない
+                    async.execute { changeLease(sender,rg,lease) }
+                    return true
+                }
+
                 "setprice"->{
 
                     if (args.size != 3)return false
@@ -1481,6 +1502,40 @@ object Command:CommandExecutor {
 
 
         return true
+    }
+
+    private fun parseLease(unit:String,price:String,canBuild:String):Lease?{
+        return Lease(
+            LeaseUnit.entries.firstOrNull { it.name.equals(unit,true) }?:return null,
+            Utility.parseAmount(price)?:return null,
+            canBuild.toBooleanStrictOrNull()?:return null
+        )
+    }
+
+    //leaseがnullなら、通常の土地に戻す
+    private fun changeLease(sender:CommandSender,rg:Region,lease:Lease?){
+
+        if (rg.server != Plugin.serverName){
+            sendMessage(sender,"§c§lこの土地があるサーバー(${rg.server})で実行してください")
+            return
+        }
+
+        if (rg.ownerUUID != null){
+            sendMessage(sender,"§c§lオーナーか借りている人がいる土地なので、変更できません")
+            return
+        }
+
+        //料金などの条件を変えるだけの時は、ロックなどの状態を変えない
+        if (rg.data.lease == null && lease != null)rg.status = Region.Status.ON_SALE
+
+        rg.data.lease = lease
+        rg.asyncSave()
+
+        if (lease == null){
+            sendMessage(sender,"§a§lID${rg.id}を通常の土地に戻しました。状態:${rg.displayStatus()} 値段:${format(rg.price)}円")
+        }else{
+            sendMessage(sender,"§a§lID${rg.id}を貸し出し用の土地にしました。状態:${rg.displayStatus()} 料金:${lease.displayPrice()} 建築:${lease.displayCanBuild()}")
+        }
     }
 
     //複数の土地や都市をまとめて変更する。時間がかかるので非同期で実行し、同時に動くのは1つだけにする

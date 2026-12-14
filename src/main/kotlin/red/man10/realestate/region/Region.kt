@@ -215,6 +215,9 @@ class Region {
 
     lateinit var data : RegionData
 
+    //購入できる土地か。貸し出し用の土地は、状態が販売中でも購入はできない
+    val isForSale:Boolean
+        get() = status == Status.ON_SALE && data.lease == null
 
     fun asyncSave(){
 
@@ -257,7 +260,7 @@ class Region {
             return
         }
 
-        if (status != Status.ON_SALE){
+        if (!isForSale){
             Utility.sendMessage(p, "§c§lこの土地は販売されていません！")
             return
         }
@@ -481,6 +484,16 @@ class Region {
         data.city=City.where(teleport)?.cityId
     }
 
+    //貸し出し用の土地は、販売中・保護の代わりに、借りられるかどうかを表示する
+    fun displayStatus():String{
+        if (data.lease == null)return formatStatus(status)
+        return when(status){
+            Status.ON_SALE -> "貸出受付中"
+            Status.PROTECTED -> "貸出中"
+            else -> formatStatus(status)
+        }
+    }
+
     fun isInRegion(location: Location):Boolean{//自前で作った方が良さそう
         return Utility.isWithinRange(location,startPosition,endPosition,location.world.name,Plugin.serverName)
     }
@@ -488,10 +501,18 @@ class Region {
     fun showRegionData(p:Player){
         Utility.sendMessage(p, "§a==========${name}§a§lの情報==========")
         Utility.sendMessage(p, "§aID:$id")
-        Utility.sendMessage(p, "§aステータス:${formatStatus(status)}")
-        Utility.sendMessage(p, "§aオーナー:${ownerName}")
-        Utility.sendMessage(p, "§a値段:${Utility.format(price)}")
-        Utility.sendMessage(p, "§a税額:${Utility.format(City.getTax(id))}")
+        Utility.sendMessage(p, "§aステータス:${displayStatus()}")
+        val lease = data.lease
+        if (lease == null){
+            Utility.sendMessage(p, "§aオーナー:${ownerName}")
+            Utility.sendMessage(p, "§a値段:${Utility.format(price)}")
+            Utility.sendMessage(p, "§a税額:${Utility.format(City.getTax(id))}")
+        }else{
+            if (ownerUUID != null)Utility.sendMessage(p, "§a借りている人:${ownerName}")
+            lease.endAt?.let { Utility.sendMessage(p, "§a返却日時:${Lease.formatDate(it)}") }
+            Utility.sendMessage(p, "§a料金:${lease.displayPrice()}")
+            Utility.sendMessage(p, "§a建築:${lease.displayCanBuild()}")
+        }
         if (taxStatus == Region.TaxStatus.WARN){
             Utility.sendMessage(p, "§c§l税金が未払いです")
         }
@@ -510,7 +531,7 @@ class Region {
             "ブックマークをすると、/mreメニューから テレポートをすることができます"
         )
 
-        if (status == Status.ON_SALE){
+        if (isForSale){
             Utility.sendClickMessage(
                 p,
                 "§a§l§n[土地を買う！]",
@@ -596,7 +617,9 @@ class Region {
         var defaultPrice : Double,
         var tax : Double,
         //本当はcityNameもしくはcityIDにするべきだったけど保存名ズラすの面倒でそのままになってる
-        var city:String?=null
+        var city:String?=null,
+        //貸し出し用の土地の設定。通常の土地はnull
+        var lease:Lease?=null
     )
 
     enum class TaxStatus(val value : String){
