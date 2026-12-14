@@ -289,6 +289,16 @@ object Command:CommandExecutor {
                     if (!Utility.hasRegionPermission(sender, id))return false
 
                     val rg = Region.regionMap[id]?:return false
+
+                    //スパン(0:月 1:週 2:日)が短くなると住人の負担が増えるので、賃料を0円に戻して承認を取り直す
+                    if (span > rg.span){
+                        val tenants = rg.getUserList().filter { it.isRent }
+                        tenants.forEach { it.changeRent(0.0) }
+                        if (tenants.isNotEmpty()){
+                            sendMessage(sender,"§e§lスパンを短くしたため、住人${tenants.size}人の賃料を0円に戻しました。賃料を設定し直してください")
+                        }
+                    }
+
                     rg.span = span
                     rg.asyncSave()
 

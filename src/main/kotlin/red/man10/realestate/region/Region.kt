@@ -467,7 +467,8 @@ class Region {
             Permission.values().forEach { permission ->
                 user.permissions.remove(permission)
             }
-            user.asyncSave()
+            //前のオーナーとの間で承認した賃料なので、新しいオーナーには引き継がない
+            user.changeRent(0.0)
         }
     }
 
