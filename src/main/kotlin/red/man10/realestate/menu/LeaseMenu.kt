@@ -37,11 +37,12 @@ class LeaseMenu(p: Player,private val id: Int,private val lease: Lease,
 
         val leaseButton = Button(Material.EMERALD_BLOCK)
         leaseButton.title("§a§l$count$unit${action(lease)}")
-        leaseButton.lore(listOf(
+        leaseButton.lore(listOfNotNull(
             "§e§l${format(lease.totalPrice(count))}円を払う",
             "§f返却日時:${Lease.formatDate(lease.endAtAfter(count))}",
             "§f建築:${lease.displayCanBuild()}",
             "§f住人:${Region.regionMap[id]?.maxUser()?:0}人まで",
+            "§f次に借りられるまで:${lease.displayWait()}".takeIf { lease.waitCount > 0 },
             "§7返却日時になると自動で返却されます",
             "§7置いたブロックやアイテムは土地に残ります"
         ))

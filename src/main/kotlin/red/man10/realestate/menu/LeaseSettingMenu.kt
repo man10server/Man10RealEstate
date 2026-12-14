@@ -36,7 +36,7 @@ class LeaseSettingMenu(p: Player,private val id: Int) : MenuFramework(p,CHEST_SI
         unitButton.title("§e時間貸・日数貸を切り替える")
         unitButton.lore(listOf(
             "§f現在:${lease.unit.displayName}",
-            "§c切り替えると、料金と貸出期間は設定し直しになります"
+            "§c切り替えると、料金と期間は設定し直しになります"
         ))
         unitButton.setClickAction{
             change { it.changeUnit(if (it.unit == LeaseUnit.HOUR) LeaseUnit.DAY else LeaseUnit.HOUR) }
@@ -51,11 +51,14 @@ class LeaseSettingMenu(p: Player,private val id: Int) : MenuFramework(p,CHEST_SI
         }
         setButton(buildButton,12)
 
-        setNumberButton(14,Material.LIME_DYE,"最小貸出期間","${lease.minCount}${lease.unit.label}") { current,amount ->
+        setNumberButton(13,Material.LIME_DYE,"最小貸出期間","${lease.minCount}${lease.unit.label}") { current,amount ->
             current.changeMinCount(current.minCount + amount)
         }
-        setNumberButton(15,Material.RED_DYE,"最大貸出期間","${lease.maxCount}${lease.unit.label}") { current,amount ->
+        setNumberButton(14,Material.RED_DYE,"最大貸出期間","${lease.maxCount}${lease.unit.label}") { current,amount ->
             current.changeMaxCount(current.maxCount + amount)
+        }
+        setNumberButton(15,Material.REPEATER,"同じ人が次に借りられるまでの期間",lease.displayWait()) { current,amount ->
+            current.changeWaitCount(current.waitCount + amount)
         }
 
         val cityMaxUser = rg.cityMaxUser()

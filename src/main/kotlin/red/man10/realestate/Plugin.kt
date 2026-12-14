@@ -61,6 +61,7 @@ class Plugin : JavaPlugin(), Listener {
         fun loadRegionsAndUsers(){
             Region.asyncLoad()
             User.asyncLoad()
+            LeaseHistory.asyncLoad()
         }
 
         //読み込みに失敗した時に、時間をおいてもう一度読み込む。成功するまでは前回読み込んだデータを使い続ける
@@ -114,6 +115,7 @@ class Plugin : JavaPlugin(), Listener {
 
         Logger.logger("プラグイン起動")
 
+        LeaseHistory.asyncCreateTable()
         City.asyncLoad()
         loadRegionsAndUsers()
 

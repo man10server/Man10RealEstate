@@ -20,6 +20,8 @@ data class Lease(
     //一度に借りられる期間。単位はunitによる
     val minCount: Int = 1,
     val maxCount: Int = unit.defaultMaxCount,
+    //返却した人が、同じ土地を次に借りられるまでの期間。単位はunitによる。0ならすぐに借りられる
+    val waitCount: Int = 0,
     //借りている人が追加できる住人の数
     val maxUser: Int = 10,
     //返却日時(エポックミリ秒)。誰も借りていない時はnull
@@ -54,7 +56,7 @@ data class Lease(
 
     //1時間あたりの料金のまま日数貸になったりしないように、単位で意味が変わる設定は初期値に戻す
     fun changeUnit(newUnit: LeaseUnit):Lease =
-        copy(unit = newUnit,price = 0.0,minCount = 1,maxCount = newUnit.defaultMaxCount)
+        copy(unit = newUnit,price = 0.0,minCount = 1,maxCount = newUnit.defaultMaxCount,waitCount = 0)
 
     //最小が最大を超える場合は、最大も同じ値にする
     fun changeMinCount(count: Int):Lease{
@@ -68,6 +70,8 @@ data class Lease(
         return copy(maxCount = max,minCount = minCount.coerceAtMost(max))
     }
 
+    fun changeWaitCount(count: Int):Lease = copy(waitCount = count.coerceIn(0,COUNT_LIMIT))
+
     fun totalPrice(count: Int):Double = price * count
 
     //今返却した場合の、残り期間分の料金(1円未満は切り捨て)
@@ -75,6 +79,12 @@ data class Lease(
 
     //今からcount分だけ借りた、または延長した場合の返却日時
     fun endAtAfter(count: Int):Long = (endAt?:System.currentTimeMillis()) + unit.millis * count
+
+    //returnedAtに返却した人が、次に借りられるようになる日時。日時の表示は分までなので、表示した時刻ちょうどに借りられるように秒を切り捨てる
+    fun nextLeaseAt(returnedAt: Long):Long{
+        val nextLeaseAt = returnedAt + unit.millis * waitCount
+        return nextLeaseAt - nextLeaseAt % TimeUnit.MINUTES.toMillis(1)
+    }
 
     /**
      * 借りる時、または延長する時に選べる期間
@@ -91,6 +101,8 @@ data class Lease(
     fun displaySignPrice():String = if (hasPrice) "1${unit.label} ${Utility.format(price)}円" else "未設定"
 
     fun displayPeriod():String = if (minCount == maxCount) "$maxCount${unit.label}" else "$minCount〜$maxCount${unit.label}"
+
+    fun displayWait():String = if (waitCount == 0) "なし" else "返却してから$waitCount${unit.label}"
 
     fun displayEndAt():String? = endAt?.let { formatDate(it) }
 

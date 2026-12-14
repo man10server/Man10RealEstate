@@ -366,6 +366,7 @@ class Region {
     fun asyncDelete(){
         MySQLManager.mysqlQueue.add("DELETE FROM `region` WHERE  `id`=$id;")
         User.asyncDeleteAllRegionUser(id)
+        LeaseHistory.asyncDeleteAll(id)
         regionMap.remove(id)
         Logger.logger("土地を削除",id)
     }
@@ -546,6 +547,7 @@ class Region {
             lease.displayEndAt()?.let { Utility.sendMessage(p, "§a返却日時:$it") }
             Utility.sendMessage(p, "§a料金:${lease.displayPrice()}")
             Utility.sendMessage(p, "§a貸出期間:${lease.displayPeriod()}")
+            Utility.sendMessage(p, "§a同じ人が次に借りられるまで:${lease.displayWait()}")
             Utility.sendMessage(p, "§a建築:${lease.displayCanBuild()}")
             Utility.sendMessage(p, "§a住人:${maxUser()}人まで")
         }
@@ -595,13 +597,19 @@ class Region {
     //借りる・延長・返却・設定の変更は、互いに重ならないように、すべてPlugin.async(1つのスレッド)で実行する
 
     //借りられる土地か。借りられない場合は、理由をプレイヤーに送る
-    fun canLease(p: Player):Boolean = checkReason(p,when{
-        !isLeaseLand -> "この土地は貸し出されていません！"
-        //他のサーバーの土地は、借りられているかどうかが最新とは限らない
-        server != Plugin.serverName -> "この土地があるサーバーで借りてください"
-        !isForLease -> "この土地は現在借りられません！"
-        else -> null
-    })
+    fun canLease(p: Player):Boolean{
+        val lease = data.lease
+        val nextLeaseAt = LeaseHistory.returnedAt(p.uniqueId,id)?.let { lease?.nextLeaseAt(it) }?:0
+        return checkReason(p,when{
+            lease == null -> "この土地は貸し出されていません！"
+            //他のサーバーの土地は、借りられているかどうかが最新とは限らない
+            server != Plugin.serverName -> "この土地があるサーバーで借りてください"
+            !isForLease -> "この土地は現在借りられません！"
+            nextLeaseAt > System.currentTimeMillis() ->
+                "続けて借りることはできません。あなたが次にこの土地を借りられるのは${Lease.formatDate(nextLeaseAt)}からです"
+            else -> null
+        })
+    }
 
     //期間を延長できる土地か。延長できない場合は、理由をプレイヤーに送る
     fun canExtendLease(p: Player):Boolean{
@@ -746,6 +754,10 @@ class Region {
 
     //次の人が借りられる状態に戻す。置かれたブロックやアイテムはそのまま残す
     private fun endLease(){
+        val now = System.currentTimeMillis()
+        //サーバーが止まっている間に返却日時を過ぎていた場合は、その日時に返却したものとして記録する
+        ownerUUID?.let { LeaseHistory.asyncSave(it,id,data.lease?.endAt?.coerceAtMost(now)?:now) }
+
         ownerUUID = null
         ownerName = null
         //運営がロックした土地は、返却されてもロックしたままにする
