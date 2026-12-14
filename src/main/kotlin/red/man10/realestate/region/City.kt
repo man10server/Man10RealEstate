@@ -4,6 +4,7 @@ import com.google.gson.Gson
 import org.bukkit.Bukkit
 import org.bukkit.Location
 import org.bukkit.Server
+import red.man10.man10bank.BankTransactionResult
 import red.man10.realestate.Plugin
 import red.man10.realestate.util.Logger
 import red.man10.realestate.util.Utility
@@ -11,7 +12,9 @@ import java.io.File
 import java.io.FileReader
 import java.io.FileWriter
 import java.io.IOException
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.logging.Level
 
 class City constructor(val cityId:String){
 
@@ -34,6 +37,10 @@ class City constructor(val cityId:String){
 
         val cityMap = ConcurrentHashMap<String, City>()
         private val gson = Gson()
+
+        //オーナーが税金を支払えない理由(Man10BankServiceのErrorCode)
+        //残高不足とローン延滞はどちらも滞納として扱い、それ以外のBank障害などと区別する
+        private val UNPAYABLE_CODES = setOf("InsufficientFunds","WithdrawBlockedByOverdue")
 
         fun getPartialMatchCities(str:String):List<City>{
             val prefix=str.startsWith("%")
@@ -111,79 +118,97 @@ class City constructor(val cityId:String){
             return null
         }
 
+        //指定ステータスかつオーナーがいる、このサーバーの土地(他サーバーの土地はそのサーバーが徴収する)
+        private fun taxableRegions(targetStatus: Region.TaxStatus): List<Region>{
+            return Region.regionMap.values.filter { rg ->
+                rg.taxStatus == targetStatus && rg.ownerUUID != null && rg.server == Plugin.serverName
+            }
+        }
+
         fun payTax(targetStatus: Region.TaxStatus = Region.TaxStatus.SUCCESS){
-            //指定ステータスかつオーナーがいる土地
-            val rgList = Region.regionMap.values.filter { rg -> rg.taxStatus == targetStatus && rg.ownerUUID != null }
+            val rgList = taxableRegions(targetStatus)
 
             Bukkit.getLogger().warning("税金の支払いを行います")
 
-            for (rg in rgList){
-                //payTaxは常に通常税額で徴収(ペナルティ徴収はpayTaxFromWarnRegion)
-                val amount = getTax(rg.id, applyPenalty = false)
-
-                //税額が0の場合は支払い処理を行わない
-                if (amount <= 0.0) continue
-
-                val result = Plugin.bank.tryWithdraw(rg.ownerUUID!!,amount,
-                        "Man10RealEstate Tax","税金の支払い")
-                if (!result.success){
-                    val reason = "${result.errorMessage}(status=${result.httpStatus})"
-                    //409は残高不足→滞納(WARN)。それ以外(Bank障害等)はERRORにして日次リトライ対象にする
-                    if (result.httpStatus != 409){
-                        Logger.logger(rg.ownerUUID!!,"税金の支払いエラー(リトライ対象) 理由:$reason",rg.id)
-                        rg.taxStatus = Region.TaxStatus.ERROR
-                        rg.asyncSave()
-                        continue
-                    }
-                    Logger.logger(rg.ownerUUID!!,"滞納税金の支払い失敗 理由:$reason",rg.id)
-                    rg.taxStatus = Region.TaxStatus.WARN
-                    rg.asyncSave()
-                    continue
-                }
-                Logger.logger(rg.ownerUUID!!,"税金の支払い成功 税額:$amount 残高:${result.balance}",rg.id)
-                rg.taxStatus = Region.TaxStatus.SUCCESS
-                rg.asyncSave()
-                continue
-
-            }
+            rgList.forEach { chargeSafely(it,::chargeTax) }
 
             Bukkit.getLogger().warning("税金の支払い完了")
         }
 
         fun payTaxFromWarnRegion(targetStatus: Region.TaxStatus = Region.TaxStatus.WARN){
-            //指定ステータス(滞納系)かつオーナーがいる土地
-            val rgList = Region.regionMap.values.filter { rg -> rg.taxStatus == targetStatus && rg.ownerUUID != null }
+            val rgList = taxableRegions(targetStatus)
 
             Bukkit.getLogger().warning("滞納都市の税金の支払いを行います")
 
-            for (rg in rgList){
-                val amount = getTax(rg.id)
+            rgList.forEach { chargeSafely(it,::chargeOverdueTax) }
+        }
 
-                //税額が0の場合は支払い処理を行わない
-                if (amount <= 0.0) continue
-
-                //ここで支払い失敗したら土地を手放す
-                val result = Plugin.bank.tryWithdraw(rg.ownerUUID!!,amount,
-                        "Man10RealEstate Tax","税金の支払い(延滞)")
-                if (!result.success){
-                    val reason = "${result.errorMessage}(status=${result.httpStatus})"
-                    //409は残高不足→初期化(没収)。それ以外(Bank障害等)はWARN_ERRORにして日次リトライ対象にする
-                    if (result.httpStatus != 409){
-                        Logger.logger(rg.ownerUUID!!,"滞納税金の支払いエラー(リトライ対象) 理由:$reason",rg.id)
-                        rg.taxStatus = Region.TaxStatus.WARN_ERROR
-                        rg.asyncSave()
-                        continue
-                    }
-                    Logger.logger(rg.ownerUUID!!,"税金の支払い失敗 初期化 理由:$reason",rg.id)
-                    rg.initialize()
-                    continue
-                }
-                Logger.logger(rg.ownerUUID!!,"滞納税金の支払い成功 税額:$amount 残高:${result.balance}",rg.id)
-                rg.taxStatus = Region.TaxStatus.SUCCESS
-                rg.asyncSave()
-                continue
+        //1件で例外が起きても、残りの土地の徴収を続ける
+        private fun chargeSafely(rg: Region,charge: (Region)->Unit){
+            try {
+                charge(rg)
+            }catch (e:Exception){
+                Plugin.plugin.logger.log(Level.SEVERE,"Failed to charge tax for region ${rg.id}",e)
             }
+        }
 
+        private fun chargeTax(rg: Region){
+            val uuid = rg.ownerUUID!!
+            //payTaxは常に通常税額で徴収(ペナルティ徴収はpayTaxFromWarnRegion)
+            val amount = getTax(rg.id, applyPenalty = false)
+
+            //税額が0の場合は支払い処理を行わない
+            if (amount <= 0.0) return
+
+            val result = Plugin.bank.tryWithdraw(uuid,amount,"Man10RealEstate Tax","税金の支払い")
+            val reason = "${result.errorMessage}(status=${result.httpStatus})"
+            val errorCode = result.problem?.code
+
+            when{
+                result.success ->
+                    updateTaxStatus(rg,Region.TaxStatus.SUCCESS,"税金の支払い成功 税額:$amount 残高:${result.balance}")
+
+                //残高不足・ローン延滞→滞納(WARN)
+                errorCode in UNPAYABLE_CODES ->
+                    updateTaxStatus(rg,Region.TaxStatus.WARN,"税金の支払い失敗(滞納) 理由:$reason")
+
+                //Bank障害など→ERRORにして日次リトライ対象にする
+                else ->
+                    updateTaxStatus(rg,Region.TaxStatus.ERROR,"税金の支払いエラー(リトライ対象) 理由:$reason")
+            }
+        }
+
+        private fun chargeOverdueTax(rg: Region){
+            val uuid = rg.ownerUUID!!
+            val amount = getTax(rg.id)
+
+            //税額が0の場合は支払い処理を行わない
+            if (amount <= 0.0) return
+
+            val result = Plugin.bank.tryWithdraw(uuid,amount,"Man10RealEstate Tax","税金の支払い(延滞)")
+            val reason = "${result.errorMessage}(status=${result.httpStatus})"
+            val errorCode = result.problem?.code
+
+            when{
+                result.success ->
+                    updateTaxStatus(rg,Region.TaxStatus.SUCCESS,"滞納税金の支払い成功 税額:$amount 残高:${result.balance}")
+
+                //残高不足・ローン延滞→初期化(没収)
+                errorCode in UNPAYABLE_CODES ->{
+                    Logger.logger(uuid,"滞納税金の支払い失敗 初期化 理由:$reason",rg.id)
+                    rg.initialize()
+                }
+
+                //Bank障害など→WARN_ERRORにして日次リトライ対象にする
+                else ->
+                    updateTaxStatus(rg,Region.TaxStatus.WARN_ERROR,"滞納税金の支払いエラー(リトライ対象) 理由:$reason")
+            }
+        }
+
+        private fun updateTaxStatus(rg: Region,status: Region.TaxStatus,log: String){
+            Logger.logger(rg.ownerUUID!!,log,rg.id)
+            rg.taxStatus = status
+            rg.asyncSave()
         }
 
         //税額を取得 ペナルティなども考慮済みの額

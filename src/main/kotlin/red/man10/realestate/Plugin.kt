@@ -16,9 +16,11 @@ import red.man10.realestate.util.MenuFramework
 import red.man10.realestate.util.MySQLManager
 import java.time.DayOfWeek
 import java.time.LocalDateTime
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.logging.Level
 
 
 class Plugin : JavaPlugin(), Listener {
@@ -71,6 +73,8 @@ class Plugin : JavaPlugin(), Listener {
         }
     }
 
+    private val stopSignal = CountDownLatch(1)
+
     override fun onEnable() { // Plugin startup logic
         if (supportedProxy()){
             server.messenger.registerOutgoingPluginChannel(this, "BungeeCord")
@@ -114,6 +118,7 @@ class Plugin : JavaPlugin(), Listener {
     }
 
     override fun onDisable() { // Plugin shutdown logic
+        stopSignal.countDown()
         Logger.logger("プラグイン終了")
         async.shutdown()
         //Running tasks may still queue their saves.
@@ -148,6 +153,17 @@ class Plugin : JavaPlugin(), Listener {
         return false
     }
 
+    //このサーバーの土地のうち、支払い周期(0:月 1:週 2:日)が一致するものの賃料を徴収する
+    private fun payRent(span:Int){
+        Region.regionMap.values.filter { it.span == span && it.server == serverName }.forEach {
+            try {
+                it.payRent()
+            }catch (e:Exception){
+                logger.log(Level.SEVERE,"Failed to charge rent for region ${it.id}",e)
+            }
+        }
+    }
+
     private fun runDailyTask(){
 
         Thread{
@@ -155,7 +171,8 @@ class Plugin : JavaPlugin(), Listener {
             var lastDay = LocalDateTime.now()
             var lastMonth = LocalDateTime.now()
 
-            while (true){
+            //interruptで止めると支払いが途中で切れることがあるので、1分ごとの待機中にだけ止まるようにする
+            while (!stopSignal.await(1,TimeUnit.MINUTES)){
 
                 val now = LocalDateTime.now()
                 val isChangeDay = lastDay.dayOfYear != now.dayOfYear
@@ -166,7 +183,7 @@ class Plugin : JavaPlugin(), Listener {
                 if (isChangeDay){
                     Logger.logger("日付の変更を検知")
                     lastDay = LocalDateTime.now()
-                    Region.regionMap.filterValues { it.span == 2 }.values.forEach { it.payRent() }
+                    payRent(2)
 
                     //Bankエラーで保留中の土地を毎日リトライ(支払日以降に発生するため自然に支払日以降のみ動作)
                     if (payTax){
@@ -184,20 +201,18 @@ class Plugin : JavaPlugin(), Listener {
                 //週変更(月曜日)
                 if (isChangeDay && now.dayOfWeek == DayOfWeek.MONDAY){
                     Logger.logger("週の変更を検知")
-                    Region.regionMap.filterValues { it.span == 1 }.values.forEach { it.payRent() }
+                    payRent(1)
                 }
 
                 //月変更
                 if (isChangeMonth){
                     Logger.logger("月の変更を検知")
                     lastMonth = LocalDateTime.now()
-                    Region.regionMap.filterValues { it.span == 0 }.values.forEach { it.payRent() }
+                    payRent(0)
 
                     if (payTax){City.payTax()}
 
                 }
-
-                Thread.sleep(1000*60)
             }
         }.start()
 
