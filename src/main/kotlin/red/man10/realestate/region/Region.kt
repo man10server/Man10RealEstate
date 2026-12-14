@@ -684,7 +684,7 @@ class Region {
         if (data.lease == null)return formatStatus(status)
         return when(status){
             Status.ON_SALE -> if (isForLease) "貸出受付中" else "貸出準備中"
-            Status.PROTECTED -> "貸出中"
+            Status.PROTECTED -> "使用中"
             else -> formatStatus(status)
         }
     }
