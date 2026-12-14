@@ -19,9 +19,11 @@ import red.man10.realestate.Plugin.Companion.disableWorld
 import red.man10.realestate.Plugin.Companion.plugin
 import red.man10.realestate.Plugin.Companion.prefix
 import red.man10.realestate.Plugin.Companion.vault
+import red.man10.realestate.menu.LeaseMenu
 import red.man10.realestate.menu.MainMenu
 import red.man10.realestate.region.*
 import red.man10.realestate.region.user.User
+import red.man10.realestate.util.Logger
 import red.man10.realestate.util.MySQLManager
 import red.man10.realestate.util.Utility
 import red.man10.realestate.util.Utility.format
@@ -141,6 +143,20 @@ object Command:CommandExecutor {
                         .hoverEvent(HoverEvent.showText(text("§6§l電子マネー${format(rg.price)}円")
                     )))
 
+                    return true
+                }
+
+                "lease" ->{
+
+                    if (!hasPermission(sender,USER))return false
+
+                    if (args.size != 2)return false
+
+                    val rg = args[1].toIntOrNull()?.let { Region.regionMap[it] }?:return false
+
+                    if (!rg.canLease(sender))return true
+
+                    rg.data.lease?.let { LeaseMenu(sender,rg.id,it).open() }
                     return true
                 }
 
@@ -301,6 +317,11 @@ object Command:CommandExecutor {
 
                     if (sender.uniqueId != rg.ownerUUID && !sender.hasPermission(OP))return false
 
+                    if (rg.data.lease != null){
+                        sendMessage(sender,"§c§l貸し出し用の土地のオーナーは変更できません")
+                        return true
+                    }
+
                     val p = Bukkit.getPlayer(args[2])
 
                     if (rg.taxStatus == Region.TaxStatus.WARN || rg.taxStatus == Region.TaxStatus.WARN_ERROR){
@@ -350,6 +371,12 @@ object Command:CommandExecutor {
                             return@execute
                         }
 
+                        if (rg.data.lease != null){
+                            ownerConfirmKey.remove(sender.uniqueId)
+                            sendMessage(sender,"§c§l依頼の後に貸し出し用の土地になったため、この依頼は無効です")
+                            return@execute
+                        }
+
                         if(!rg.canOwn(sender))return@execute
 
                         if (rg.ownerUUID!=null){
@@ -379,6 +406,8 @@ object Command:CommandExecutor {
                     val loc = sender.location
 
                     val rg = Region.regionMap[id]?:return false
+
+                    if (rejectLeaseLand(sender,rg))return true
 
                     if (!Utility.isWithinRange(loc,rg.startPosition,rg.endPosition,rg.world,rg.server)){
                         sendMessage(sender,"§c土地の外にテレポートポイントを登録することはできません")
@@ -459,6 +488,8 @@ object Command:CommandExecutor {
                     val rg = Region.regionMap[id]?:return false
 
                     if (!Utility.hasRegionPermission(sender, id))return false
+
+                    if (rejectLeaseLand(sender,rg))return true
 
                     val price = Utility.parseAmount(args[2])
 
@@ -552,6 +583,15 @@ object Command:CommandExecutor {
                         return false
                     }
 
+                    if (rg.data.lease != null){
+                        sendMessage(sender,"§c§l=============土地を返却します==============")
+                        sendMessage(sender,"§c§l残り期間の料金は返金されません！")
+                        sendMessage(sender,"§c§l置いたブロックやアイテムは土地に残ります")
+                        sender.sendMessage(text(prefix).append(text("§c§l§n[土地を返却する]")
+                            .clickEvent(ClickEvent.runCommand("/mre init $id"))))
+                        return true
+                    }
+
                     sendMessage(sender,"§c§l=============土地を手放します==============")
                     sendMessage(sender,"§c§l手放すと買い直さないと元に戻りません！")
                     sendMessage(sender,"§c§l手放すときに１ヶ月分の税金の支払いが必要です")
@@ -581,6 +621,17 @@ object Command:CommandExecutor {
                     if (rg.ownerUUID != sender.uniqueId){
                         sendMessage(sender,"§c§l持ち主以外は使用できません")
                         return false
+                    }
+
+                    if (rg.data.lease != null){
+                        async.execute {
+                            //連続で実行され、1回目で返却済み
+                            if (rg.ownerUUID != sender.uniqueId)return@execute
+                            rg.endLease()
+                            Logger.logger(sender,"借りている土地を返却",id)
+                            sendMessage(sender,"§a§l土地を返却しました")
+                        }
+                        return true
                     }
 
                     val tax = City.getTax(id)
@@ -1501,6 +1552,13 @@ object Command:CommandExecutor {
 
 
 
+        return true
+    }
+
+    //貸し出し用の土地そのものの設定は、借りている人には変更させない。返却した後も残ってしまうため
+    private fun rejectLeaseLand(sender:Player,rg:Region):Boolean{
+        if (rg.data.lease == null || sender.hasPermission(OP))return false
+        sendMessage(sender,"§c§l貸し出し用の土地の設定は変更できません")
         return true
     }
 

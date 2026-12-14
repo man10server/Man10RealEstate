@@ -28,13 +28,17 @@ data class Lease(
         }
     }
 
+    fun totalPrice(count: Int):Double = price * count
+
+    fun endAtFromNow(count: Int):Long = System.currentTimeMillis() + unit.millis * count
+
     fun displayPrice():String = "1${unit.label} ${Utility.format(price)}円"
 
     fun displayCanBuild():String = if (canBuild) "できます" else "できません"
 }
 
-//labelは「3時間」「3日」のように、数字の後ろに付けて表示する
-enum class LeaseUnit(val label: String,val millis: Long){
-    HOUR("時間",TimeUnit.HOURS.toMillis(1)),
-    DAY("日",TimeUnit.DAYS.toMillis(1))
+//labelは「3時間」「3日」のように、数字の後ろに付けて表示する。maxCountは借りられる期間の上限
+enum class LeaseUnit(val label: String,val millis: Long,val maxCount: Int){
+    HOUR("時間",TimeUnit.HOURS.toMillis(1),24),
+    DAY("日",TimeUnit.DAYS.toMillis(1),7)
 }

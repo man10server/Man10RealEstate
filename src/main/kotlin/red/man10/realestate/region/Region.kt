@@ -327,6 +327,67 @@ class Region {
         return false
     }
 
+    /**
+     * 貸し出し用の土地を、先払いで借りる
+     * @param count 借りる期間。単位は土地の設定(時間または日)による
+     * @param confirmedLease 借りる人が確認した条件。その後に変わっていたら借りられない
+     */
+    @Synchronized
+    fun startLease(p: Player,count: Int,confirmedLease: Lease){
+
+        if (!canLease(p))return
+
+        if (data.lease != confirmedLease){
+            Utility.sendMessage(p, "§c§l確認後に料金などの条件が変更されました。もう一度確認してください")
+            return
+        }
+
+        if(!canOwn(p))return
+
+        val total = confirmedLease.totalPrice(count)
+        if (!Plugin.vault.withdraw(p.uniqueId,total)){
+            Utility.sendMessage(p, "§c§l電子マネーが足りません！")
+            return
+        }
+
+        val endAt = confirmedLease.endAtFromNow(count)
+
+        setOwner(p)
+        status = Status.PROTECTED
+        data.lease = confirmedLease.copy(endAt = endAt)
+        asyncSave()
+
+        val period = "${count}${confirmedLease.unit.label}"
+        Logger.logger(p,"土地を借りた 期間:$period 料金:$total 返却日時:${Lease.formatDate(endAt)}",id)
+
+        Utility.sendMessage(p, "§a§l土地を${period}借りました！返却日時:${Lease.formatDate(endAt)}")
+    }
+
+    //借りられる土地か。借りられない場合は、理由をプレイヤーに送る
+    fun canLease(p: Player):Boolean{
+        val reason = when{
+            data.lease == null -> "この土地は貸し出されていません！"
+            //他のサーバーの土地は、借りられているかどうかが最新とは限らない
+            server != Plugin.serverName -> "この土地があるサーバーで借りてください"
+            ownerUUID == p.uniqueId -> "あなたが借りている土地です！"
+            ownerUUID != null || status != Status.ON_SALE -> "この土地は現在借りられません！"
+            else -> return true
+        }
+        Utility.sendMessage(p,"§c§l$reason")
+        return false
+    }
+
+    //貸し出し用の土地を、次の人が借りられる状態に戻す。置かれたブロックやアイテムはそのまま残す
+    fun endLease(){
+        ownerUUID = null
+        ownerName = null
+        //運営がロックした土地は、返却されてもロックしたままにする
+        if (status != Status.LOCK)status = Status.ON_SALE
+        data.lease = data.lease?.copy(endAt = null)
+        User.asyncDeleteAllRegionUser(id)
+        asyncSave()
+    }
+
     //土地を手放した状態に戻す。税額・初期価格・テレポート設定は、オーナーではなく土地の設定なので残す
     fun initialize(status: Status = Status.ON_SALE, default: Double? = null){
         val city = City.where(teleport)?:return
@@ -335,7 +396,7 @@ class Region {
         price = default?:data.defaultPrice.takeIf { it > 0.0 }?:city.data.defaultPrice
         this.status = status
         this.taxStatus = TaxStatus.SUCCESS
-        this.data = data.copy(city = city.cityId)
+        this.data = data.copy(city = city.cityId,lease = data.lease?.copy(endAt = null))
         User.asyncDeleteAllRegionUser(id)
         asyncSave()
     }
@@ -429,6 +490,11 @@ class Region {
             return
         }
 
+
+        if (data.lease != null){
+            Utility.sendMessage(player,"§c§l貸し出し用の土地のステータス変更はできません")
+            return
+        }
 
         if (status ==Status.LOCK){
             Utility.sendMessage(player,"§c§lロック状態の土地のステータス変更はできません")
@@ -537,6 +603,15 @@ class Region {
                 "§a§l§n[土地を買う！]",
                 "mre buyconfirm $id",
                 "§e§l値段:${Utility.format(price)}"
+            )
+        }
+
+        if (lease != null && ownerUUID == null && status == Status.ON_SALE){
+            Utility.sendClickMessage(
+                p,
+                "§a§l§n[土地を借りる！]",
+                "mre lease $id",
+                "§e§l料金:${lease.displayPrice()}"
             )
         }
     }

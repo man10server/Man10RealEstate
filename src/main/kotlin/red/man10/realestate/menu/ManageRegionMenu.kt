@@ -24,6 +24,25 @@ class ManageRegionMenu(p:Player,val id:Int) : MenuFramework(p, CHEST_SIZE,"ID:${
             return
         }
 
+        val spanButton = Button(Material.CLOCK)
+        spanButton.title("§a賃料のスパンを設定する")
+        spanButton.lore(mutableListOf("§f現在のスパン:${Region.formatSpan(rg.span)}"))
+        spanButton.setClickAction{
+            RegionSpanMenu(p,id).open()
+        }
+        setButton(spanButton,20)
+
+        val initButton = Button(Material.BARRIER)
+        initButton.title(if (rg.data.lease == null) "§c§l土地を手放す(一月分の税金が必要)" else "§c§l土地を返却する(返金はありません)")
+        initButton.setClickAction{
+            p.performCommand("mre confirminit $id")
+            p.closeInventory()
+        }
+        setButton(initButton,24)
+
+        //借りている人は、土地そのものの設定(状態・値段・テレポート地点・持ち主)を変えられない
+        if (rg.data.lease != null)return
+
         val statusButton = Button(Material.COMPASS)
         statusButton.title("§e土地のステータスを設定する")
         statusButton.lore(mutableListOf("§f現在のステータス:${Region.formatStatus(rg.status)}"))
@@ -65,14 +84,6 @@ class ManageRegionMenu(p:Player,val id:Int) : MenuFramework(p, CHEST_SIZE,"ID:${
         }
         setButton(teleportButton,6)
 
-        val spanButton = Button(Material.CLOCK)
-        spanButton.title("§a賃料のスパンを設定する")
-        spanButton.lore(mutableListOf("§f現在のスパン:${Region.formatSpan(rg.span)}"))
-        spanButton.setClickAction{
-            RegionSpanMenu(p,id).open()
-        }
-        setButton(spanButton,20)
-
         val ownerButton = Button(Material.PLAYER_HEAD)
         ownerButton.title("§7土地の持ち主を変える(コマンドを使います)")
         ownerButton.setClickAction{
@@ -81,13 +92,5 @@ class ManageRegionMenu(p:Player,val id:Int) : MenuFramework(p, CHEST_SIZE,"ID:${
             p.closeInventory()
         }
         setButton(ownerButton,22)
-
-        val initButton = Button(Material.BARRIER)
-        initButton.title("§c§l土地を手放す(一月分の税金が必要)")
-        initButton.setClickAction{
-            p.performCommand("mre confirminit $id")
-            p.closeInventory()
-        }
-        setButton(initButton,24)
     }
 }
