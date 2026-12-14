@@ -191,7 +191,7 @@ class Plugin : JavaPlugin(), Listener {
 
                     //Bankエラーで保留中の土地を毎日リトライ(支払日以降に発生するため自然に支払日以降のみ動作)
                     if (payTax){
-                        if (now.dayOfMonth <= taxPeriodEndDay)City.payTax(Region.TaxStatus.ERROR)
+                        if (MonthlyTax.isTaxPeriod(now.dayOfMonth))City.payTax(Region.TaxStatus.ERROR)
                         City.payTaxFromWarnRegion(Region.TaxStatus.WARN_ERROR)
                     }
                 }

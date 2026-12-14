@@ -148,7 +148,7 @@ class City constructor(val cityId:String){
         }
 
         //徴収期間を過ぎても保留中の土地は、その月は徴収せず正常に戻す
-        fun waivePendingTax(){
+        fun skipPendingTax(){
             taxableRegions(Region.TaxStatus.ERROR).forEach {
                 updateTaxStatus(it,Region.TaxStatus.SUCCESS,"${Plugin.taxPeriodEndDay}日までに税金を徴収できなかったため、今月は徴収しません")
             }

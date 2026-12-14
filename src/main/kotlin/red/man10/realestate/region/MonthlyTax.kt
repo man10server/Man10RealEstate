@@ -24,6 +24,9 @@ object MonthlyTax {
     private val tax = TaxType("monthly-tax.yml","税金",Region.TaxStatus.SUCCESS){ City.payTax(it) }
     private val overdueTax = TaxType("overdue-tax.yml","滞納税金",Region.TaxStatus.WARN){ City.payOverdueTax(it) }
 
+    //月の納税を徴収する期間(毎月1日からtaxPeriodEndDay日まで)か
+    fun isTaxPeriod(dayOfMonth: Int):Boolean = dayOfMonth <= Plugin.taxPeriodEndDay
+
     //まだ行っていない徴収があれば行う。1分ごとに呼ばれる
     fun collectIfDue(enabled: Boolean,isStopping: ()->Boolean){
 
@@ -39,14 +42,15 @@ object MonthlyTax {
         if (!collect(overdueTax,overdueMonth,enabled,isStopping))return
 
         //徴収期間を過ぎたら、理由に関わらず、徴収できていない分はその月は徴収しない
-        val isTaxPeriod = today.dayOfMonth <= Plugin.taxPeriodEndDay
-        if (enabled && !isTaxPeriod)City.waivePendingTax()
+        val isTaxPeriod = isTaxPeriod(today.dayOfMonth)
+        if (enabled && !isTaxPeriod)City.skipPendingTax()
 
         collect(tax,month,enabled && isTaxPeriod,isStopping)
     }
 
+    //shouldChargeがfalseの場合は、引き落とさずに徴収済みとして記録する
     //サーバーの停止で中断した場合はfalseを返す
-    private fun collect(type: TaxType,month: YearMonth,enabled: Boolean,isStopping: ()->Boolean):Boolean{
+    private fun collect(type: TaxType,month: YearMonth,shouldCharge: Boolean,isStopping: ()->Boolean):Boolean{
 
         val saved = load(type)
 
@@ -60,7 +64,7 @@ object MonthlyTax {
         if (saved.month == month && saved.finished)return true
 
         //自動徴収が無効の間に過ぎた月や、徴収期間を過ぎた月は、徴収済みとして扱う
-        if (!enabled){
+        if (!shouldCharge){
             Logger.logger("${month}の${type.label}のうち、まだ徴収していない分は徴収しません")
             save(type,Progress(month,0,true))
             return true
