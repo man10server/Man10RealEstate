@@ -49,11 +49,21 @@ class Region {
             finishLoading.set(false)
 
             Plugin.async.execute {
-                regionMap.clear()
+                //Loading before the queued saves are written would bring back old data.
+                if (!MySQLManager.awaitQueue(10)){
+                    Plugin.scheduleLoadRetry("regions")
+                    return@execute
+                }
 
                 val sql = MySQLManager(Plugin.plugin,"Man10RealEstate Loading")
 
-                val rs = sql.query("SELECT * FROM region;")?:return@execute
+                val rs = sql.query("SELECT * FROM region;")
+                if (rs == null){
+                    Plugin.scheduleLoadRetry("regions")
+                    return@execute
+                }
+
+                val loaded = HashMap<Int,Region>()
 
                 while (rs.next()){
 
@@ -109,18 +119,19 @@ class Region {
 
                     rg.data = gson.fromJson(rs.getString("data"),RegionData::class.java)
 
-                    regionMap[id] = rg
+                    loaded[id] = rg
 
                     if (Bukkit.getWorld(rg.world) == null){
                         Logger.logger("存在しないワールドの土地",id)
 //                        rg.asyncDelete()
 //                        Bukkit.getLogger().warning("id:${id}は存在しないワールドだったので、削除しました!")
-                    }else {
-                        regionMap[id] = rg
                     }
                 }
                 rs.close()
                 sql.close()
+
+                regionMap.keys.retainAll(loaded.keys)
+                regionMap.putAll(loaded)
                 finishLoading.set(true)
             }
         }

@@ -26,13 +26,19 @@ class User(val uuid: UUID,val region:Region) {
         }
 
         fun asyncLoad(){
-            userMap.clear()
             Plugin.async.execute {
-                while(!Region.finishLoading.get()){
-                    Thread.sleep(1000)
-                }
+                //The region load runs first on the same thread. When it failed, its retry loads the users too.
+                if (!Region.finishLoading.get())return@execute
+
                 val sql = MySQLManager(Plugin.plugin,"Man10RealEstate")
-                val rs = sql.query("SELECT * FROM `region_user`")?:return@execute
+                val rs = sql.query("SELECT * FROM `region_user`")
+                if (rs == null){
+                    Plugin.scheduleLoadRetry("residents")
+                    return@execute
+                }
+
+                val loaded = HashMap<Pair<UUID,Int>, User>()
+
                 while (rs.next()){
                     val id = rs.getInt("region_id")
                     val uuid = UUID.fromString(rs.getString("uuid"))
@@ -60,11 +66,14 @@ class User(val uuid: UUID,val region:Region) {
                         user.permissions.add(Permission.ITEM_FRAME)
                     }
 
-                    userMap[Pair(uuid,id)] = user
+                    loaded[Pair(uuid,id)] = user
                 }
 
                 rs.close()
                 sql.close()
+
+                userMap.keys.retainAll(loaded.keys)
+                userMap.putAll(loaded)
             }
         }
 
