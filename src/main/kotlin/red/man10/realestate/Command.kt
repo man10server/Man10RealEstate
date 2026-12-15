@@ -1311,7 +1311,8 @@ object Command:CommandExecutor {
 
                     if (args.size != 2)return false
 
-                    val uuid = Bukkit.getPlayer(args[1])?.uniqueId
+                    //getPlayerは名前の前方一致でも見つけるので、オフラインの人を検索すると、名前が似たオンラインの人の土地が出てしまう
+                    val uuid = Bukkit.getPlayerExact(args[1])?.uniqueId
 
                     if (uuid==null){
 
