@@ -29,6 +29,8 @@ object BorderEvent :Listener{
 
         val to = Event.getCurrentRegion(loc)
         if (from?.id == to?.id)return false
+        //建築できない土地を借りた人が、隣の自分の土地からピストンやTNTで変更できないようにする
+        if (to?.isBuildProhibited == true)return true
         return from?.ownerUUID == null || from.ownerUUID != to?.ownerUUID
     }
 

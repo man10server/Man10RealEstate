@@ -1,6 +1,7 @@
 package red.man10.realestate.region
 
 import io.papermc.paper.event.player.PlayerOpenSignEvent
+import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.Component.text
 import org.bukkit.Bukkit
 import org.bukkit.Location
@@ -50,13 +51,22 @@ object Event :Listener{
 
         val rg = Region.regionMap[id]?:return
 
-        sign.line(0, text("§eID:$id"))
-        sign.line(1, text(rg.name))
-        sign.line(2, text("§d§l${rg.ownerName}"))
-        sign.line(3, text("§b§l${Region.formatStatus(rg.status)}"))
+        signLines(rg).forEachIndexed { index,line -> sign.line(index,line) }
 
         sign.update()
 
+    }
+
+    private fun signLines(rg: Region):List<Component>{
+        //貸し出し用の土地は、借りている人がいなければ料金を表示する
+        val owner = rg.data.lease?.takeIf { rg.ownerUUID == null }?.displaySignPrice()?:rg.ownerName
+
+        return listOf(
+            text("§eID:${rg.id}"),
+            text(rg.name),
+            text("§d§l$owner"),
+            text("§b§l${rg.displayStatus()}")
+        )
     }
 
     private fun setFirstPosition(p:Player,loc: Location,wand:ItemStack){
@@ -160,10 +170,7 @@ object Event :Listener{
                 return
             }
 
-            e.line(0, text("§eID:$id"))
-            e.line(1, text(rg.name))
-            e.line(2, text("§d§l${rg.ownerName}"))
-            e.line(3, text("§b§l${Region.formatStatus(rg.status)}"))
+            signLines(rg).forEachIndexed { index,line -> e.line(index,line) }
 
             sendMessage(p,"§a§l作成完了！ id:$id name:${rg.name}")
         }

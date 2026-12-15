@@ -75,3 +75,12 @@ create table log
     region_id int                                null,
     log       varchar(256)                       null
 );
+
+-- 貸し出し用の土地を、誰がいつ返却したか。プラグインの起動時にも自動で作成される
+create table lease_history
+(
+    region_id   int         not null comment '土地のID',
+    uuid        varchar(36) not null comment '借りていた人のUUID',
+    returned_at bigint      not null comment '最後に返却した日時(エポックミリ秒)',
+    primary key (region_id, uuid)
+);

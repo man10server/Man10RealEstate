@@ -24,12 +24,18 @@ class RegionListMenu(p:Player, val page:Int = 0) : MenuFramework(p, LARGE_CHEST_
             val button = Button(Material.PAPER)
             val rg = list[index]
             button.title("§e§lID:${rg.id}")
-            button.lore(mutableListOf(
+            val lore = mutableListOf(
                 "§e§l左クリック:土地の詳細設定",
                 "§b§l右クリック:住民の追加・設定",
-                "§7ステータス:${Region.formatStatus(rg.status)}",
-                "§7価格:${format(rg.price)}円",
-                "§7税額:${format(City.getTax(rg.id))}円"))
+                "§7ステータス:${rg.displayStatus()}")
+            val lease = rg.data.lease
+            if (lease == null){
+                lore.add("§7価格:${format(rg.price)}円")
+                lore.add("§7税額:${format(City.getTax(rg.id))}円")
+            }else{
+                lease.displayEndAt()?.let { lore.add("§7返却日時:$it") }
+            }
+            button.lore(lore)
             button.setClickAction{
                 if (it.isLeftClick){
                     ManageRegionMenu(p,rg.id).open()
