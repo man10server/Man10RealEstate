@@ -213,7 +213,7 @@ object Command:CommandExecutor {
                         return false
                     }
 
-                    val user = Bukkit.getPlayer(args[2])
+                    val user = Bukkit.getPlayerExact(args[2])
 
                     if (user == null){
                         sendMessage(sender,"§c§lユーザーがオフラインの可能性があります！")
@@ -287,7 +287,7 @@ object Command:CommandExecutor {
 
                     if (!Utility.hasRegionPermission(sender, id))return false
 
-                    val p = Bukkit.getPlayer(args[2])
+                    val p = Bukkit.getPlayerExact(args[2])
 
                     if (p == null){
                         sendMessage(sender,"§c§l住人がオフラインなので退去させられません！")
@@ -343,7 +343,7 @@ object Command:CommandExecutor {
 
                     if (rejectLeaseLand(sender,rg,"貸し出し用の土地のオーナーは変更できません"))return true
 
-                    val p = Bukkit.getPlayer(args[2])
+                    val p = Bukkit.getPlayerExact(args[2])
 
                     if (rg.taxStatus == Region.TaxStatus.WARN || rg.taxStatus == Region.TaxStatus.WARN_ERROR){
                         sendMessage(sender,"§c§l税金滞納中はオーナーの譲渡はできません")
@@ -448,7 +448,7 @@ object Command:CommandExecutor {
                     if (rejectLeaseLand(sender,Region.regionMap[id],"貸し出し用の土地では、賃料を設定できません"))return true
 
                     val rent = Utility.parseAmount(args[3])
-                    val p = Bukkit.getPlayer(args[2])
+                    val p = Bukkit.getPlayerExact(args[2])
 
                     if (rent == null){
                         sendMessage(sender,"金額の設定に問題があります！")
