@@ -76,6 +76,22 @@ create table log
     log       varchar(256)                       null
 );
 
+-- 貸し出し用の土地の設定と、借りられている状態。プラグインの起動時にも自動で作成される
+-- 以前のバージョンでregion.dataに保存した設定は、起動時にその土地があるサーバーがこのテーブルに移す
+create table lease
+(
+    region_id    int        not null comment '土地のID' primary key,
+    unit         varchar(8) not null comment 'HOUR:時間貸 DAY:日数貸',
+    price        double     not null comment '1時間、または1日あたりの料金。0なら未設定',
+    can_build    tinyint(1) not null comment '1なら、借りている人と住人が建築できる',
+    min_count    int        not null comment '最小貸出期間。単位はunitによる',
+    max_count    int        not null comment '最大貸出期間。延長した分も含む',
+    wait_count   int        not null comment '返却した人が、同じ土地を次に借りられるまでの期間',
+    max_user     int        not null comment '借りている人が追加できる住人の数',
+    leased_count int        not null comment '今借りている人が、延長も含めて借りた期間の合計。誰も借りていない時は0',
+    end_at       bigint     null comment '返却日時(エポックミリ秒)。誰も借りていない時はnull'
+);
+
 -- 貸し出し用の土地を、誰がいつ返却したか。プラグインの起動時にも自動で作成される
 create table lease_history
 (

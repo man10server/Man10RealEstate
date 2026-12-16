@@ -1,6 +1,7 @@
 package red.man10.realestate.region
 
 import com.google.gson.Gson
+import com.google.gson.JsonParser
 import org.bukkit.Bukkit
 import org.bukkit.Location
 import org.bukkit.command.CommandSender
@@ -65,6 +66,8 @@ class Region {
                 }
 
                 val loaded = HashMap<Int,Region>()
+                //以前のバージョンでregion.dataに保存した、貸し出し用の土地の設定
+                val oldLeases = HashMap<Int,Lease>()
 
                 while (rs.next()){
 
@@ -118,7 +121,9 @@ class Region {
                         rs.getFloat("pitch")
                     )
 
-                    rg.data = gson.fromJson(rs.getString("data"),RegionData::class.java)
+                    val json = rs.getString("data")
+                    rg.data = gson.fromJson(json,RegionData::class.java)
+                    readOldLease(json)?.let { oldLeases[id] = it }
 
                     loaded[id] = rg
 
@@ -134,10 +139,29 @@ class Region {
                 rs.close()
                 sql.close()
 
+                val leases = LeaseTable.load()
+                if (leases == null){
+                    Plugin.scheduleLoadRetry("leases")
+                    return@execute
+                }
+
+                loaded.forEach { (id,rg) ->
+                    rg.data.lease = leases[id]?:oldLeases[id]
+                    //以前の設定をleaseテーブルに移し、region.dataからは消す。他のサーバーの土地は、そのサーバーが移す
+                    if (oldLeases.containsKey(id) && rg.server == Plugin.serverName)rg.asyncSave()
+                }
+
                 regionMap.keys.retainAll(loaded.keys)
                 regionMap.putAll(loaded)
                 finishLoading.set(true)
             }
+        }
+
+        private fun readOldLease(json: String?):Lease?{
+            if (json == null || !json.contains("\"lease\""))return null
+            val lease = JsonParser.parseString(json).asJsonObject.get("lease")
+            if (lease == null || lease.isJsonNull)return null
+            return gson.fromJson(lease,Lease::class.java)
         }
 
         //返却日時を過ぎた土地を返却する。サーバーが止まっている間に過ぎた土地も、起動した後に返却される
@@ -180,6 +204,7 @@ class Region {
             val mysql = MySQLManager(Plugin.plugin,"Man10RealEstate CreateRegion")
 
             val id = mysql.insert(query)?:return -1
+            lease?.let { LeaseTable.asyncSave(id,it) }
 
             val rg = Region()
 
@@ -266,6 +291,8 @@ class Region {
                 "span = ${span}," +
                 "data = '${gson.toJson(data)}' " +
                 "WHERE id = $id")
+
+        data.lease?.let { LeaseTable.asyncSave(id,it) }
 
     }
 
@@ -367,6 +394,7 @@ class Region {
         MySQLManager.mysqlQueue.add("DELETE FROM `region` WHERE  `id`=$id;")
         User.asyncDeleteAllRegionUser(id)
         LeaseHistory.asyncDeleteAll(id)
+        LeaseTable.asyncDelete(id)
         regionMap.remove(id)
         Logger.logger("土地を削除",id)
     }
@@ -858,8 +886,8 @@ class Region {
         var tax : Double,
         //本当はcityNameもしくはcityIDにするべきだったけど保存名ズラすの面倒でそのままになってる
         var city:String?=null,
-        //貸し出し用の土地の設定。通常の土地はnull
-        var lease:Lease?=null
+        //貸し出し用の土地の設定。通常の土地はnull。region.dataの列は短いので、JSONには入れずにleaseテーブルに保存する
+        @Transient var lease:Lease?=null
     )
 
     enum class TaxStatus(val value : String){
