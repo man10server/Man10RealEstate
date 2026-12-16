@@ -1318,7 +1318,7 @@ object Command:CommandExecutor {
                         Bukkit.getScheduler().runTaskAsynchronously(plugin,Runnable {
                             val mysql = MySQLManager(plugin,"mre")
 
-                            mysql.query("select id from region where owner_name = '${args[1]}';")?.let {rs->
+                            mysql.query("select id from region where owner_name = ?;",args[1])?.let {rs->
                                 sendMessage(sender,"オーナーの土地")
                                 while (rs.next()){
                                     val id = rs.getInt("id")
@@ -1327,7 +1327,7 @@ object Command:CommandExecutor {
                                 rs.close()
                             }
 
-                            mysql.query("select region_id from region_user where player = '${args[1]}';")?.let{userRs->
+                            mysql.query("select region_id from region_user where player = ?;",args[1])?.let{userRs->
 
                                 sendMessage(sender,"住人の土地")
                                 while (userRs.next()){

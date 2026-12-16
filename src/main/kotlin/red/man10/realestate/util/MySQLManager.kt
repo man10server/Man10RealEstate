@@ -188,7 +188,11 @@ class MySQLManager(private val plugin: JavaPlugin, private val conName: String) 
     ////////////////////////////////
     //      クエリ
     ////////////////////////////////
-    fun query(query: String): ResultSet? {
+    /**
+     * プレイヤーが入力した文字列などは、queryに直接書かず、?の位置にparamsで渡す。
+     * そのまま書くと、入力した文字列がSQLの一部として実行されてしまう
+     */
+    fun query(query: String, vararg params: Any?): ResultSet? {
         this.MySQL = MySQLFunc(this.HOST!!, this.DB!!, this.USER!!, this.PASS!!, this.PORT!!)
         this.con = this.MySQL!!.open()
         var rs: ResultSet? = null
@@ -202,8 +206,10 @@ class MySQLManager(private val plugin: JavaPlugin, private val conName: String) 
         }
 
         try {
-            this.st = this.con!!.createStatement()
-            rs = this.st!!.executeQuery(query)
+            val st = this.con!!.prepareStatement(query)
+            this.st = st
+            params.forEachIndexed { i, param -> st.setObject(i + 1, param) }
+            rs = st.executeQuery()
         } catch (var4: SQLException) {
             this.plugin.logger.info("[" + this.conName + "] Error executing query: " + var4.errorCode)
             this.plugin.logger.info(query)
