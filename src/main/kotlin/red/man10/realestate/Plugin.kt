@@ -115,6 +115,7 @@ class Plugin : JavaPlugin(), Listener {
 
         Logger.logger("プラグイン起動")
 
+        LeaseTable.asyncCreateTable()
         LeaseHistory.asyncCreateTable()
         City.asyncLoad()
         loadRegionsAndUsers()
